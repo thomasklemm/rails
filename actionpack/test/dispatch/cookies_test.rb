@@ -278,6 +278,11 @@ class CookiesTest < ActionController::TestCase
       head :ok
     end
 
+    def set_permanent_signed_cookie_with_string_keys
+      cookies.permanent.signed["remember_me"] = { "value" => 100, "path" => "/account", "httponly" => true }
+      head :ok
+    end
+
     def delete_and_set_cookie
       cookies.delete :user_name
       cookies[:user_name] = { value: "david", expires: Time.utc(2005, 10, 10, 5) }
@@ -977,6 +982,12 @@ class CookiesTest < ActionController::TestCase
   def test_permanent_signed_cookie
     get :set_permanent_signed_cookie
     assert_match(%r(#{20.years.from_now.utc.year}), @response.headers["Set-Cookie"])
+    assert_equal 100, controller_cookies.signed[:remember_me]
+  end
+
+  def test_permanent_signed_cookie_with_string_keys
+    get :set_permanent_signed_cookie_with_string_keys
+    assert_match(%r(path=/account; expires=[^;]*#{20.years.from_now.utc.year}[^;]*; httponly)i, @response.headers["Set-Cookie"])
     assert_equal 100, controller_cookies.signed[:remember_me]
   end
 

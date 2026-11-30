@@ -384,12 +384,15 @@ module ActionDispatch
       def []=(name, options)
         if options.is_a?(Hash)
           options.symbolize_keys!
-          value = options[:value]
         else
-          value = options
-          options = { value: value }
+          options = { value: options }
         end
 
+        set_cookie(name, options)
+      end
+
+      def set_cookie(name, options)
+        value = options[:value]
         handle_options(options)
         @upgraded_cookies.delete(name.to_s)
 
@@ -541,8 +544,12 @@ module ActionDispatch
           options = { value: options }
         end
 
+        set_cookie(name, options)
+      end
+
+      def set_cookie(name, options)
         commit(name, options)
-        @parent_jar[name] = options
+        @parent_jar.set_cookie(name, options)
       end
 
       def upgraded(name)
