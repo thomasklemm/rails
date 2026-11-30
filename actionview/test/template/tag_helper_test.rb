@@ -27,6 +27,14 @@ class TagHelperTest < ActionView::TestCase
     assert_equal "<br>", tag("br", nil, true)
   end
 
+  def test_tag_with_non_ascii_bytes_in_a_us_ascii_value
+    value = "caf\u00e9".b.force_encoding(Encoding::US_ASCII)
+
+    assert_equal "<input value=\"caf\u00e9\" />", tag(:input, value: value)
+    assert_equal "<input value=\"caf\u00e9\">", tag.input(value: value)
+    assert_equal "<path d=\"caf\u00e9\" />", tag.path(d: value)
+  end
+
   def test_tag_builder
     assert_equal "<span></span>", tag.span
     assert_equal "<span class=\"bookmark\"></span>", tag.span(class: "bookmark")
