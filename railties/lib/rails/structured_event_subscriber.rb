@@ -5,12 +5,14 @@ require "active_support/structured_event_subscriber"
 module Rails
   class StructuredEventSubscriber < ActiveSupport::StructuredEventSubscriber # :nodoc:
     def deprecation(event)
-      emit_event("rails.deprecation",
-        message: event.payload[:message],
-        callstack: event.payload[:callstack],
-        gem_name: event.payload[:gem_name],
-        deprecation_horizon: event.payload[:deprecation_horizon],
-      )
+      emit_event_lazily("rails.deprecation") do
+        {
+          message: event.payload[:message],
+          callstack: event.payload[:callstack],
+          gem_name: event.payload[:gem_name],
+          deprecation_horizon: event.payload[:deprecation_horizon],
+        }
+      end
     end
   end
 end

@@ -47,47 +47,59 @@ module ActionController
     end
 
     def halted_callback(event)
-      emit_event("action_controller.callback_halted", filter: event.payload[:filter])
+      emit_event_lazily("action_controller.callback_halted") do
+        { filter: event.payload[:filter] }
+      end
     end
 
     def rescue_from_callback(event)
-      exception = event.payload[:exception]
+      emit_event_lazily("action_controller.rescue_from_handled") do
+        exception = event.payload[:exception]
 
-      if self.class._rescue_from_event_backtrace == :array
-        exception_backtrace = exception.backtrace
-      else
-        exception_backtrace = exception.backtrace&.first
-        exception_backtrace = exception_backtrace&.delete_prefix("#{Rails.root}/") if defined?(Rails.root) && Rails.root
+        if self.class._rescue_from_event_backtrace == :array
+          exception_backtrace = exception.backtrace
+        else
+          exception_backtrace = exception.backtrace&.first
+          exception_backtrace = exception_backtrace&.delete_prefix("#{Rails.root}/") if defined?(Rails.root) && Rails.root
+        end
+
+        {
+          exception_class: exception.class.name,
+          exception_message: exception.message,
+          exception_backtrace:,
+        }
       end
-
-      emit_event("action_controller.rescue_from_handled",
-        exception_class: exception.class.name,
-        exception_message: exception.message,
-        exception_backtrace:
-      )
     end
 
     def send_file(event)
-      emit_event("action_controller.file_sent", path: event.payload[:path], duration_ms: event.duration.round(1))
+      emit_event_lazily("action_controller.file_sent") do
+        { path: event.payload[:path], duration_ms: event.duration.round(1) }
+      end
     end
 
     def redirect_to(event)
-      emit_event("action_controller.redirected", location: event.payload[:location])
+      emit_event_lazily("action_controller.redirected") do
+        { location: event.payload[:location] }
+      end
     end
 
     def send_data(event)
-      emit_event("action_controller.data_sent", filename: event.payload[:filename], duration_ms: event.duration.round(1))
+      emit_event_lazily("action_controller.data_sent") do
+        { filename: event.payload[:filename], duration_ms: event.duration.round(1) }
+      end
     end
 
     def open_redirect(event)
-      payload = event.payload
+      emit_event_lazily("action_controller.open_redirect") do
+        payload = event.payload
 
-      emit_event("action_controller.open_redirect",
-        location: payload[:location],
-        request_method: payload[:request]&.method,
-        request_path: payload[:request]&.path,
-        stacktrace: payload[:stack_trace],
-      )
+        {
+          location: payload[:location],
+          request_method: payload[:request]&.method,
+          request_path: payload[:request]&.path,
+          stacktrace: payload[:stack_trace],
+        }
+      end
     end
 
     def unpermitted_parameters(event)
@@ -114,11 +126,14 @@ module ActionController
     end
 
     private def emit_csrf_event(name, payload)
-      emit_event name,
-        controller: payload[:controller],
-        action: payload[:action],
-        sec_fetch_site: payload[:sec_fetch_site],
-        message: payload[:message]
+      emit_event_lazily(name) do
+        {
+          controller: payload[:controller],
+          action: payload[:action],
+          sec_fetch_site: payload[:sec_fetch_site],
+          message: payload[:message],
+        }
+      end
     end
 
     def write_fragment(event)

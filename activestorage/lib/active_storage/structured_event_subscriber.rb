@@ -5,46 +5,58 @@ require "active_support/structured_event_subscriber"
 module ActiveStorage
   class StructuredEventSubscriber < ActiveSupport::StructuredEventSubscriber # :nodoc:
     def service_upload(event)
-      emit_event("active_storage.service_upload",
-        key: event.payload[:key],
-        checksum: event.payload[:checksum],
-        duration_ms: event.duration.round(2),
-      )
+      emit_event_lazily("active_storage.service_upload") do
+        {
+          key: event.payload[:key],
+          checksum: event.payload[:checksum],
+          duration_ms: event.duration.round(2),
+        }
+      end
     end
 
     def service_download(event)
-      emit_event("active_storage.service_download",
-        key: event.payload[:key],
-        duration_ms: event.duration.round(2),
-      )
+      emit_event_lazily("active_storage.service_download") do
+        {
+          key: event.payload[:key],
+          duration_ms: event.duration.round(2),
+        }
+      end
     end
 
     def service_streaming_download(event)
-      emit_event("active_storage.service_streaming_download",
-        key: event.payload[:key],
-        duration_ms: event.duration.round(2),
-      )
+      emit_event_lazily("active_storage.service_streaming_download") do
+        {
+          key: event.payload[:key],
+          duration_ms: event.duration.round(2),
+        }
+      end
     end
 
     def preview(event)
-      emit_event("active_storage.preview",
-        key: event.payload[:key],
-        duration_ms: event.duration.round(2),
-      )
+      emit_event_lazily("active_storage.preview") do
+        {
+          key: event.payload[:key],
+          duration_ms: event.duration.round(2),
+        }
+      end
     end
 
     def service_delete(event)
-      emit_event("active_storage.service_delete",
-        key: event.payload[:key],
-        duration_ms: event.duration.round(2),
-      )
+      emit_event_lazily("active_storage.service_delete") do
+        {
+          key: event.payload[:key],
+          duration_ms: event.duration.round(2),
+        }
+      end
     end
 
     def service_delete_prefixed(event)
-      emit_event("active_storage.service_delete_prefixed",
-        prefix: event.payload[:prefix],
-        duration_ms: event.duration.round(2),
-      )
+      emit_event_lazily("active_storage.service_delete_prefixed") do
+        {
+          prefix: event.payload[:prefix],
+          duration_ms: event.duration.round(2),
+        }
+      end
     end
 
     def service_exist(event)
