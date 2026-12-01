@@ -530,6 +530,10 @@ module ActionDispatch
     # Override Rack's POST method to support indifferent access.
     def POST
       fetch_header("action_dispatch.request.request_parameters") do
+        if media_type.nil? && content_length.zero?
+          next self.request_parameters = ActiveSupport::HashWithIndifferentAccess.new
+        end
+
         encoding_template = Http::Utils::CustomParamEncoder.action_encoding_template(routed_controller_class, path_parameters[:action])
 
         param_list = nil
