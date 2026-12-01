@@ -7,43 +7,43 @@ module ActionController
     class_attribute :_rescue_from_event_backtrace, instance_accessor: false, default: nil # :nodoc:
 
     def start_processing(event)
-      return unless emitting?("action_controller.request_started")
+      emit_event_lazily("action_controller.request_started") do
+        payload = event.payload
+        params = {}
+        payload[:params].each_pair do |k, v|
+          params[k] = v unless INTERNAL_PARAMS.include?(k)
+        end
+        format = payload[:format]
+        format = format.name.upcase if format.is_a?(Symbol)
+        format = "*/*" if format.nil?
 
-      payload = event.payload
-      params = {}
-      payload[:params].each_pair do |k, v|
-        params[k] = v unless INTERNAL_PARAMS.include?(k)
+        {
+          controller: payload[:controller],
+          action: payload[:action],
+          format:,
+          params:,
+        }
       end
-      format = payload[:format]
-      format = format.name.upcase if format.is_a?(Symbol)
-      format = "*/*" if format.nil?
-
-      emit_event("action_controller.request_started",
-        controller: payload[:controller],
-        action: payload[:action],
-        format:,
-        params:,
-      )
     end
 
     def process_action(event)
-      return unless emitting?("action_controller.request_completed")
+      emit_event_lazily("action_controller.request_completed") do
+        payload = event.payload
+        status = payload[:status]
 
-      payload = event.payload
-      status = payload[:status]
+        if status.nil? && (exception_class_name = payload[:exception]&.first)
+          status = ActionDispatch::ExceptionWrapper.status_code_for_exception(exception_class_name)
+        end
 
-      if status.nil? && (exception_class_name = payload[:exception]&.first)
-        status = ActionDispatch::ExceptionWrapper.status_code_for_exception(exception_class_name)
+        {
+          controller: payload[:controller],
+          action: payload[:action],
+          status: status,
+          **additions_for(payload),
+          duration_ms: event.duration.round(2),
+          gc_time_ms: event.gc_time.round(1),
+        }.compact
       end
-
-      emit_event("action_controller.request_completed", {
-        controller: payload[:controller],
-        action: payload[:action],
-        status: status,
-        **additions_for(payload),
-        duration_ms: event.duration.round(2),
-        gc_time_ms: event.gc_time.round(1),
-      }.compact)
     end
 
     def halted_callback(event)
@@ -139,15 +139,13 @@ module ActionController
 
     private
       def fragment_cache(method_name, event)
-        return unless emitting?("action_controller.fragment_cache")
-
-        key = ActiveSupport::Cache.expand_cache_key(event.payload[:key] || event.payload[:path])
-
-        emit_event("action_controller.fragment_cache",
-          method: "#{method_name}",
-          key: key,
-          duration_ms: event.duration.round(1)
-        )
+        emit_event_lazily("action_controller.fragment_cache") do
+          {
+            method: "#{method_name}",
+            key: ActiveSupport::Cache.expand_cache_key(event.payload[:key] || event.payload[:path]),
+            duration_ms: event.duration.round(1)
+          }
+        end
       end
 
       def additions_for(payload)
