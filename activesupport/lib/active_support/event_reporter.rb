@@ -442,57 +442,14 @@ module ActiveSupport
     # * `:kwargs` - Additional payload data when using string/symbol event names.
     def notify(name_or_object, payload = nil, caller_depth: 1, filter_payload: true, **kwargs)
       name = resolve_name(name_or_object)
-      event = { name: name }
-
-      subscribers = []
-      consumed = false
-      @subscribers.each do |subscriber_entry|
-        filter = subscriber_entry[:filter]
-        if !filter || filter.call(event)
-          subscriber = subscriber_entry[:subscriber]
-          subscribers << subscriber
-          consumed ||= subscriber_consumes?(subscriber, name)
-        end
-      end
 
       # Don't build the event when every subscriber would discard it anyway
       # (e.g. log subscribers whose logger level silences this event).
-      return unless consumed
+      subscribers = consuming_subscribers(name) or return
 
       payload = resolve_payload(name_or_object, payload, filter_payload, kwargs)
-
-      event = {
-        name: name,
-        payload: payload,
-        tags: TagStack.tags,
-        context: context_store.context,
-        timestamp: Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond),
-      }
-
       caller_location = caller_locations(caller_depth, 1)&.first
-
-      if caller_location
-        source_location = {
-          filepath: caller_location.path,
-          lineno: caller_location.lineno,
-          label: caller_location.label,
-        }.freeze
-        event[:source_location] = source_location
-      end
-
-      event.freeze
-
-      subscribers.each do |subscriber|
-        subscriber.emit(event)
-      rescue => subscriber_error
-        if raise_on_error?
-          raise
-        else
-          ActiveSupport.error_reporter.report(subscriber_error, handled: true)
-        end
-      end
-
-      nil
+      emit_to(subscribers, name, payload, caller_location)
     end
 
     # Temporarily enables debug mode for the duration of the block.
@@ -664,6 +621,56 @@ module ActiveSupport
         subscriber.consumes?(name)
       rescue
         true
+      end
+
+      def consuming_subscribers(name) # :nodoc:
+        event = { name: name }
+        subscribers = []
+        consumed = false
+
+        @subscribers.each do |subscriber_entry|
+          filter = subscriber_entry[:filter]
+          next if filter && !filter.call(event)
+
+          subscriber = subscriber_entry[:subscriber]
+          subscribers << subscriber
+          consumed ||= subscriber_consumes?(subscriber, name)
+        end
+
+        subscribers if consumed
+      end
+
+      def emit_to(subscribers, name, payload, caller_location) # :nodoc:
+        event = {
+          name: name,
+          payload: payload,
+          tags: TagStack.tags,
+          context: context_store.context,
+          timestamp: Process.clock_gettime(Process::CLOCK_REALTIME, :nanosecond),
+        }
+
+        if caller_location
+          source_location = {
+            filepath: caller_location.path,
+            lineno: caller_location.lineno,
+            label: caller_location.label,
+          }.freeze
+          event[:source_location] = source_location
+        end
+
+        event.freeze
+
+        subscribers.each do |subscriber|
+          subscriber.emit(event)
+        rescue => subscriber_error
+          if raise_on_error?
+            raise
+          else
+            ActiveSupport.error_reporter.report(subscriber_error, handled: true)
+          end
+        end
+
+        nil
       end
 
       def filter_parameters
