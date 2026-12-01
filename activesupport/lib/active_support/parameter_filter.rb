@@ -193,7 +193,7 @@ module ActiveSupport
       elsif @exact_line_keys && key_s.include?("\n") &&
             key_s.split("\n").any? { |line| @exact_line_keys[line] }
         value = @mask
-      elsif @regexps.any? { |r| r.match?(key_s) }
+      elsif (@regexp_matches ||= {}).fetch(key_s) { @regexp_matches[key_s.dup.freeze] = @regexps.any? { |r| r.match?(key_s) } }
         value = @mask
       elsif @deep_regexps&.any? { |r| r.match?(full_key) }
         value = @mask
