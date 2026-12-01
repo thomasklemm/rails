@@ -101,6 +101,12 @@ module ActiveSupport
     end
 
     private
+      def emit_event_lazily(name, caller_depth: 1, &) # :nodoc:
+        ActiveSupport.event_reporter.notify_lazily(name, caller_depth + 1, false, &)
+      rescue => e
+        handle_event_error(name, e)
+      end
+
       def handle_event_error(name, error)
         ActiveSupport.error_reporter.report(error, source: name)
       end

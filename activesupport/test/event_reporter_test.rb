@@ -79,6 +79,16 @@ module ActiveSupport
       assert_empty silenced.events
     end
 
+    test "notify_lazily builds the payload only when a subscriber consumes the event" do
+      calls = 0
+      EventReporter.new(SilencedSubscriber.new, raise_on_error: true).notify_lazily("some.event", 1, true) { calls += 1; { id: 1 } }
+      assert_equal 0, calls
+
+      @reporter.notify_lazily("some.event", 1, true) { calls += 1; { "id" => 1 } }
+      assert_equal 1, calls
+      assert_equal({ id: 1 }, @subscriber.events.last[:payload])
+    end
+
     test "notify emits to every matching subscriber when at least one consumes the event" do
       silenced = SilencedSubscriber.new
       reporter = EventReporter.new(silenced, @subscriber, raise_on_error: true)

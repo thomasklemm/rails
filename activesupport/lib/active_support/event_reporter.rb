@@ -452,6 +452,15 @@ module ActiveSupport
       emit_to(subscribers, name, payload, caller_location)
     end
 
+    def notify_lazily(name, caller_depth, filter_payload) # :nodoc:
+      name = resolve_name(name)
+      subscribers = consuming_subscribers(name) or return
+
+      payload = resolve_payload(name, yield, filter_payload, {})
+      caller_location = caller_locations(caller_depth, 1)&.first
+      emit_to(subscribers, name, payload, caller_location)
+    end
+
     # Temporarily enables debug mode for the duration of the block.
     # Calls to `debug` will only be reported if debug mode is enabled.
     #
@@ -625,7 +634,7 @@ module ActiveSupport
 
       def consuming_subscribers(name) # :nodoc:
         event = { name: name }
-        subscribers = []
+        subscribers = nil
         consumed = false
 
         @subscribers.each do |subscriber_entry|
@@ -633,7 +642,7 @@ module ActiveSupport
           next if filter && !filter.call(event)
 
           subscriber = subscriber_entry[:subscriber]
-          subscribers << subscriber
+          (subscribers ||= []) << subscriber
           consumed ||= subscriber_consumes?(subscriber, name)
         end
 
