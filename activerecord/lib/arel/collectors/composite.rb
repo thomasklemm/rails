@@ -9,6 +9,8 @@ module Arel # :nodoc: all
       def initialize(left, right)
         @left = left
         @right = right
+        @retryable = nil
+        @preparable = nil
       end
 
       def retryable=(retryable)
