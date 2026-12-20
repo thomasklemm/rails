@@ -62,6 +62,36 @@ module ActiveRecord
           assert_equal "''", @conn.quote_string("'")
         end
 
+        def test_quote_string_raises_null_byte_error
+          @conn.verify!
+          assert_predicate @conn, :verified?
+          assert_raises(ActiveRecord::NullByteError) do
+            @conn.quote_string("foo\0bar")
+          end
+        end
+
+        def test_quote_string_reconnects_after_disconnect
+          conn = PostgreSQLAdapter.new(ActiveRecord::Base.connection_db_config.configuration_hash)
+          assert_equal "''", conn.quote_string("'")
+          assert_predicate conn, :verified?
+          conn.disconnect!
+          assert_equal "''", conn.quote_string("'")
+        ensure
+          conn&.disconnect!
+        end
+
+        def test_quote_string_raises_when_raw_connection_is_closed
+          conn = PostgreSQLAdapter.new(ActiveRecord::Base.connection_db_config.configuration_hash)
+          assert_equal "''", conn.quote_string("'")
+          assert_predicate conn, :verified?
+          conn.raw_connection.close
+          assert_raises(ActiveRecord::ConnectionNotEstablished) do
+            conn.quote_string("'")
+          end
+        ensure
+          conn&.disconnect!
+        end
+
         def test_quote_column_name
           [@conn, @conn.class].each do |adapter|
             assert_equal '"foo"', adapter.quote_column_name("foo")

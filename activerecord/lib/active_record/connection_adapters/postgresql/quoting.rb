@@ -125,6 +125,16 @@ module ActiveRecord
 
         # Quotes strings for use in SQL input.
         def quote_string(s) # :nodoc:
+          @lock.synchronize do
+            if @verified && !@needs_reconnect && (connection = @raw_connection)
+              begin
+                return connection.escape(s)
+              rescue StandardError
+                # Reconnect or translate errors (such as NUL bytes) via with_raw_connection.
+              end
+            end
+          end
+
           with_raw_connection(allow_retry: true, materialize_transactions: false) do |connection|
             connection.escape(s)
           end
