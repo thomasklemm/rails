@@ -101,7 +101,11 @@ module ActionView
 
           key = scope_key_by_partial(key)
 
-          translated = ActiveSupport::HtmlSafeTranslation.translate(key, **options, default: default)
+          translated = if ActiveSupport::HtmlSafeTranslation.html_safe_translation_key?(key)
+            ActiveSupport::HtmlSafeTranslation.translate(key, **options, default: default)
+          else
+            I18n.translate(key, **options, default: default)
+          end
 
           break translated unless translated == MISSING_TRANSLATION
 

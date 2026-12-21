@@ -28,13 +28,17 @@ module AbstractController
         options[:scope] = scope_option_by_controller_path(scope)
       end
 
-      if options[:default] && ActiveSupport::HtmlSafeTranslation.html_safe_translation_key?(key)
-        options[:default] = Array(options[:default]).map do |value|
-          value.is_a?(String) ? ERB::Util.html_escape(value) : value
+      if ActiveSupport::HtmlSafeTranslation.html_safe_translation_key?(key)
+        if options[:default]
+          options[:default] = Array(options[:default]).map do |value|
+            value.is_a?(String) ? ERB::Util.html_escape(value) : value
+          end
         end
-      end
 
-      ActiveSupport::HtmlSafeTranslation.translate(key, **options)
+        ActiveSupport::HtmlSafeTranslation.translate(key, **options)
+      else
+        I18n.translate(key, **options)
+      end
     end
     alias :t :translate
 
