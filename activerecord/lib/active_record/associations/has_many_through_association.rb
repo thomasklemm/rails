@@ -40,13 +40,18 @@ module ActiveRecord
         super
         return target unless target_in_memory?
 
-        records = difference(find_target_in_memory, target)
-        return target if records.empty?
-
+        records = records_in_memory
         # Read them from the database once the owner is saved. Added records
         # must stay loaded, or a read during the save could drop them.
-        @loaded = false if target.empty?
-        target + records
+        @loaded = false if target.empty? && records.any?
+        records
+      end
+
+      def records_in_memory
+        return super unless target_in_memory?
+
+        records = difference(find_target_in_memory, target)
+        records.empty? ? target : target + records
       end
 
       # There is nothing to read from the database.
@@ -55,15 +60,15 @@ module ActiveRecord
       end
 
       def size
-        target_in_memory? ? records.size : super
+        target_in_memory? ? records_in_memory.size : super
       end
 
       def include?(record)
-        target_in_memory? ? records.include?(record) : super
+        target_in_memory? ? records_in_memory.include?(record) : super
       end
 
       def ids_reader
-        target_in_memory? ? records.pluck(*reflection.association_primary_key) : super
+        target_in_memory? ? records_in_memory.pluck(*reflection.association_primary_key) : super
       end
 
       private
@@ -101,7 +106,9 @@ module ActiveRecord
         end
 
         def read_records(association)
-          association.reflection.collection? ? association.records : association.load_target
+          return association.load_target unless association.reflection.collection?
+
+          association.null_scope? ? association.records_in_memory : association.records
         end
 
         def concat_records(records)
