@@ -37,16 +37,11 @@ module ActiveRecord
       # Records found in memory aren't kept in `@target`, since autosave would
       # build a second through record for each of them.
       def records
-        super
-        return target unless target_in_memory?
+        return super unless target_in_memory?
 
-        records = difference(find_target_in_memory, target)
-        return target if records.empty?
-
-        # Read them from the database once the owner is saved. Added records
-        # must stay loaded, or a read during the save could drop them.
-        @loaded = false if target.empty?
-        target + records
+        # Added records must stay loaded, or a read during the save could drop them.
+        @loaded = !target.empty?
+        records_in_memory
       end
 
       # There is nothing to read from the database.
@@ -55,11 +50,11 @@ module ActiveRecord
       end
 
       def size
-        target_in_memory? ? records.size : super
+        target_in_memory? ? records_in_memory.size : super
       end
 
       def include?(record)
-        target_in_memory? ? records.include?(record) : super
+        target_in_memory? ? records_in_memory.include?(record) : super
       end
 
       def ids_reader
@@ -70,6 +65,10 @@ module ActiveRecord
         # Scopes can't be checked in memory.
         def target_in_memory?
           null_scope? && reflection.chain.none?(&:scope)
+        end
+
+        def records_in_memory
+          target + difference(find_target_in_memory, target)
         end
 
         def find_target_in_memory
@@ -101,6 +100,9 @@ module ActiveRecord
         end
 
         def read_records(association)
+          # Loading a new record's association would keep it empty after the save.
+          return association.target if association.null_scope? && !association.is_a?(ThroughAssociation)
+
           association.reflection.collection? ? association.records : association.load_target
         end
 

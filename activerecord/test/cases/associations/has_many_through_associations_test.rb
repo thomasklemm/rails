@@ -1433,6 +1433,75 @@ class HasManyThroughAssociationsTest < ActiveRecord::TestCase
     assert_equal [person], post.people
   end
 
+  def test_has_many_through_reads_records_inserted_after_an_empty_read_on_new_owner
+    reads = [:empty?, :one?, :many?, :cache_key, :to_a].map { |name| -> { _1.people.public_send(name) } }
+    reads << -> { _1.people.include?(people(:michael)) } << -> { _1.people.pick(:id) } << -> { _1.person_ids }
+
+    reads.each do |read|
+      post = Post.new(title: "t", body: "b")
+      read.call(post)
+      post.save!
+      Reader.insert!({ post_id: post.id, person_id: people(:michael).id })
+
+      assert_equal [people(:michael)], post.people
+    end
+  end
+
+  def test_has_many_through_reads_records_inserted_after_checking_built_records_on_new_owner
+    [-> { _1.size }, -> { _1.empty? }, -> { _1.include?(people(:michael)) }].each do |read|
+      post = Post.new(title: "t", body: "b")
+      built = post.people.build(first_name: "Built")
+      read.call(post.people)
+      post.save!
+      Reader.insert!({ post_id: post.id, person_id: people(:michael).id })
+
+      assert_equal [built, people(:michael)].to_set, post.people.to_set
+    end
+  end
+
+  def test_has_many_through_keeps_built_records_when_read_while_the_new_owner_is_saved
+    post_class = Class.new(ActiveRecord::Base) do
+      self.table_name = "posts"
+      def self.name = "Post"
+      after_create { categories.to_a }
+      has_and_belongs_to_many :categories
+    end
+    post = post_class.new(title: "t", body: "b")
+    built = post.categories.build(name: "Built")
+    built.save!
+    assert_equal [built], post.categories.to_a
+    post.save!
+
+    assert_equal [built], post.reload.categories
+  end
+
+  def test_has_many_through_does_not_load_the_source_association_of_new_records
+    author_class = Class.new(Author) do
+      def self.name = "Author"
+      has_many :post_taggings, through: :posts, source: :tagging
+    end
+    author = author_class.new(name: "Jane")
+    post = author.posts.build(title: "t", body: "b")
+    comment = post.comments.build(body: "built")
+    assert_equal [comment], author.comments
+    assert_empty author.post_taggings
+    author.save!
+    Comment.insert!({ post_id: post.id, body: "inserted" })
+    tagging = Tagging.create!(tag: tags(:general), taggable_id: post.id, taggable_type: "Post")
+
+    assert_equal ["built", "inserted"], post.comments.map(&:body).sort
+    assert_equal tagging, post.tagging
+  end
+
+  def test_nested_has_many_through_does_not_load_the_through_association_of_new_owner
+    author = Author.new(name: "Jane")
+    assert_empty author.tagging_tags
+    author.save!
+    author.posts.create!(title: "t", body: "b").taggings.create!(tag: tags(:general))
+
+    assert_equal [tags(:general)], author.taggings.map(&:tag)
+  end
+
   def test_has_many_through_does_not_repeat_added_records_in_memory
     post = Post.new
     built = post.readers.build.build_person

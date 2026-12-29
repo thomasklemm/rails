@@ -303,10 +303,6 @@ module ActiveRecord
         scope
       end
 
-      def null_scope?
-        owner.new_record? && !foreign_key_present?
-      end
-
       def find_from_target?
         loaded? ||
           (owner.strict_loading? && owner.strict_loading_all?) ||
