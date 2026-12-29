@@ -312,6 +312,15 @@ class ArgumentSerializationTest < ActiveSupport::TestCase
     assert_equal "Job with argument: 2", JobBuffer.last_value
   end
 
+  test "passes keyword arguments as keywords when splatting the arguments of a job" do
+    method_with_keywords = ->(positional, keyword: nil) { [positional, keyword] }
+    job = MixedArgumentsJob.new(1, keyword: 2)
+    deserialized_job = ActiveJob::Base.deserialize(job.serialize).tap(&:perform_now)
+
+    assert_equal [1, 2], method_with_keywords.call(*job.arguments)
+    assert_equal [1, 2], method_with_keywords.call(*deserialized_job.arguments)
+  end
+
   test "performs a deserialized job with a positional Hash as a positional argument" do
     ActiveJob::Base.deserialize(MixedArgumentsJob.new({ keyword: 2 }).serialize).perform_now
     assert_equal [{ keyword: 2 }, nil], JobBuffer.last_value

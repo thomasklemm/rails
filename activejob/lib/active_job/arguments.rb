@@ -224,7 +224,7 @@ module ActiveJob
         elsif symbol_keys = result.delete(SYMBOL_KEYS_KEY)
           result = transform_symbol_keys(result, symbol_keys)
         elsif symbol_keys = result.delete(KEYWORD_ARGUMENTS_KEY)
-          result = KeywordArguments[transform_symbol_keys(result, symbol_keys)]
+          result = Hash.ruby2_keywords_hash(KeywordArguments[transform_symbol_keys(result, symbol_keys)])
         end
         result
       end
