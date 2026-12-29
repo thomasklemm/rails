@@ -37,22 +37,11 @@ module ActiveRecord
       # Records found in memory aren't kept in `@target`, since autosave would
       # build a second through record for each of them.
       def records
-        super
-        return target unless target_in_memory?
+        return super unless target_in_memory?
 
-        records = difference(find_target_in_memory, target)
-        return target if records.empty?
-
-        # Read them from the database once the owner is saved. Added records
-        # must stay loaded, or a read during the save could drop them.
-        @loaded = false if target.empty?
-        target + records
-      end
-
-      def records_in_memory
-        return records if @loaded || !target.empty?
-
-        target_in_memory? ? find_target_in_memory : target
+        # Added records must stay loaded, or a read during the save could drop them.
+        @loaded = !target.empty?
+        records_in_memory
       end
 
       # There is nothing to read from the database.
@@ -69,13 +58,17 @@ module ActiveRecord
       end
 
       def ids_reader
-        target_in_memory? ? records_in_memory.pluck(*reflection.association_primary_key) : super
+        target_in_memory? ? records.pluck(*reflection.association_primary_key) : super
       end
 
       private
         # Scopes can't be checked in memory.
         def target_in_memory?
           null_scope? && reflection.chain.none?(&:scope)
+        end
+
+        def records_in_memory
+          target + difference(find_target_in_memory, target)
         end
 
         def find_target_in_memory
@@ -107,9 +100,10 @@ module ActiveRecord
         end
 
         def read_records(association)
-          return association.load_target unless association.reflection.collection?
+          # Loading a new record's association would keep it empty after the save.
+          return association.target if association.null_scope? && !association.is_a?(ThroughAssociation)
 
-          association.null_scope? ? association.records_in_memory : association.records
+          association.reflection.collection? ? association.records : association.load_target
         end
 
         def concat_records(records)
