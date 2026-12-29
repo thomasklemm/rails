@@ -162,7 +162,6 @@ module ActiveModel
         def add_pending_accessor_modifications(modifications)
           @pending_accessor_modifications += modifications
           reset_accessor_types
-          reset_default_attributes
         end
 
         def reset_accessor_types

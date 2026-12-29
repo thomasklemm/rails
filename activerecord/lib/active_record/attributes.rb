@@ -316,6 +316,12 @@ module ActiveRecord
           end
         end
 
+        # Accessors aren't attributes, so existing records keep their attribute methods.
+        def add_pending_accessor_modifications(...)
+          super
+          reload_schema_from_cache
+        end
+
         def reset_default_attributes
           ([self] + descendants).each(&:undefine_attribute_methods)
           reload_schema_from_cache
