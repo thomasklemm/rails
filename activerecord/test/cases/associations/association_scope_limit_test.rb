@@ -1385,6 +1385,8 @@ class AssociationScopeLimitSingularTest < ActiveRecord::TestCase
       source: :comments, limits_per_record: true
     has_one :second_comment, -> { order(:id).offset(1) }, through: :first_post,
       source: :comments, limits_per_record: true
+    has_one :newest_comment, -> { order(id: :desc) }, through: :first_post,
+      source: :comments, limits_per_record: true
     has_many :first_post_comments, through: :first_post, source: :comments
     has_many :singular_posts, class_name: "AssociationScopeLimitSingularTest::SingularPost",
       foreign_key: :author_id
@@ -1621,6 +1623,16 @@ class AssociationScopeLimitSingularTest < ActiveRecord::TestCase
       expected = authors.map { |author| [author.id, author.second_comment&.id] }
       assert_predicate expected.filter_map(&:last), :any?
       loaded = authors.eager_load(:second_comment).map { |author| [author.id, author.second_comment&.id] }
+      assert_equal expected, loaded
+    end
+
+    def test_eager_load_keeps_the_record_the_order_picks_through_a_record_in_between
+      authors = SingularAuthor.order(:id)
+      assert_equal authors.ids, authors.eager_load(:newest_comment).pluck(:id)
+
+      expected = authors.map { |author| [author.id, author.newest_comment&.id] }
+      assert_predicate expected.filter_map(&:last), :any?
+      loaded = authors.eager_load(:newest_comment).map { |author| [author.id, author.newest_comment&.id] }
       assert_equal expected, loaded
     end
   end

@@ -320,7 +320,8 @@ module ActiveRecord
           def partition_join(scope, alias_tracker, applies, own:)
             # The source picks a record for each record in between, not each owner.
             reader = applies == :source ? reflection.source_reflection : reflection
-            return unless scope.has_limit_or_offset? || (own && picks_one_record?(reader, scope))
+            picks_one = picks_one_record?(reader, scope) || (applies == :own && reflection.through_reflection?)
+            return unless scope.has_limit_or_offset? || (own && picks_one)
 
             # A query of ours that opted out: the limit is applied where the
             # records it picks for are loaded.
@@ -423,13 +424,15 @@ module ActiveRecord
             tie
           end
 
-          # Whether the `limit` is the association's own. The scope takes no
-          # argument here: `check_eager_loadable!` has run.
+          # Whether the association's own scope picks its records: a `limit`, or
+          # the order of a `has_one` whose link does not pick its own. The scope
+          # takes no argument here: `check_eager_loadable!` has run.
           def own_limits?
             return @own_limits if defined?(@own_limits)
 
             scope = reflection.scope && reflection.scope_for(base_klass.unscoped)
-            @own_limits = scope&.has_limit_or_offset?
+            @own_limits = scope && (scope.has_limit_or_offset? ||
+              reflection.has_one? && !scope.effective_order_values.empty? && !reflection.chain.last.limits_own_records?)
           end
 
           def append_constraints(join, constraints)
