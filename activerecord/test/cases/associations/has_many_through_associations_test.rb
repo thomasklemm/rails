@@ -28,6 +28,7 @@ require "models/essay"
 require "models/category"
 require "models/categorization"
 require "models/member"
+require "models/member_detail"
 require "models/membership"
 require "models/club"
 require "models/program"
@@ -1493,6 +1494,35 @@ class HasManyThroughAssociationsTest < ActiveRecord::TestCase
 
     assert_empty post.people.to_a
     assert_nil reader.person
+  end
+
+  def test_has_many_through_does_not_read_source_records_of_cleared_foreign_types
+    tag = Tag.new
+    tagging = tag.taggings.build(taggable: posts(:welcome))
+    tagging.taggable_type = nil
+
+    assert_empty tag.tagged_posts
+  end
+
+  def test_has_many_through_does_not_read_through_records_of_cleared_foreign_keys
+    organization = organizations(:nsa)
+    organization.member_details.create!
+    detail = MemberDetail.new(organization: organization)
+    assert_not_empty detail.organization_member_details
+    detail.organization_id = nil
+
+    assert_empty detail.organization_member_details
+    assert_nil detail.organization
+  end
+
+  def test_has_many_through_does_not_query_through_new_records_with_a_primary_key
+    author = Author.new(name: "Jane")
+    post = author.posts.build(id: 1234, title: "t", body: "b")
+    assert_no_queries { assert_empty author.comments }
+    author.save!
+    Comment.insert!({ post_id: post.id, body: "inserted" })
+
+    assert_equal ["inserted"], post.comments.map(&:body)
   end
 
   def test_has_many_through_does_not_load_the_source_association_of_new_records

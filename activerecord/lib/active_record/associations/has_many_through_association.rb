@@ -80,6 +80,7 @@ module ActiveRecord
 
         def find_target_in_memory
           association = owner.association(reflection.through_reflection.name)
+          association.reset if association.stale_target?
           # Don't mark the through association as loaded, unless it has to be
           # read through another one itself.
           through_records = association.is_a?(ThroughAssociation) ? read_records(association) : association.target
@@ -108,11 +109,12 @@ module ActiveRecord
 
         def read_records(association)
           # Loading an association of a new record would hide rows inserted after the save.
-          if association.null_scope?
+          if association.owner.new_record?
             return association.records_in_memory if association.reflection.collection?
             return association.target if association.instance_of?(HasOneAssociation)
           end
 
+          association.reset if association.stale_target?
           association.reflection.collection? ? association.records : association.load_target
         end
 
