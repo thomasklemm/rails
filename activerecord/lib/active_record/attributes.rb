@@ -316,8 +316,13 @@ module ActiveRecord
           end
         end
 
-        def reset_default_attributes
+        # Not in #reset_default_attributes, which accessors go through too.
+        def add_pending_attribute_modification(...)
+          super
           ([self] + descendants).each(&:undefine_attribute_methods)
+        end
+
+        def reset_default_attributes
           reload_schema_from_cache
         end
 
