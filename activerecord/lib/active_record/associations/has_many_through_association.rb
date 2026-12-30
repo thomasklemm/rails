@@ -80,6 +80,7 @@ module ActiveRecord
 
         def find_target_in_memory
           association = owner.association(reflection.through_reflection.name)
+          reset_stale_association(association)
           # Don't mark the through association as loaded, unless it has to be
           # read through another one itself.
           through_records = association.is_a?(ThroughAssociation) ? read_records(association) : association.target
@@ -106,9 +107,24 @@ module ActiveRecord
           end
         end
 
+        def reset_stale_association(association)
+          if association.stale_target?
+            association.reset
+            association.reset_scope
+          end
+        end
+
+        # Saved rows can already belong to a custom key or to another association.
+        def keyed_by_new_record?(association)
+          association.owner.new_record? && !association.options[:primary_key] &&
+            !association.reflection.through_reflection?
+        end
+
         def read_records(association)
+          reset_stale_association(association)
+
           # Loading an association of a new record would hide rows inserted after the save.
-          if association.null_scope?
+          if association.null_scope? || keyed_by_new_record?(association)
             return association.records_in_memory if association.reflection.collection?
             return association.target if association.instance_of?(HasOneAssociation)
           end
