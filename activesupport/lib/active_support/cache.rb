@@ -911,6 +911,19 @@ module ActiveSupport
           nil
         end
 
+        def multi_read_pairs(names, keys)
+          pairs = names.zip(keys)
+          by_name = pairs.index_by(&:first)
+          return by_name.values if by_name.size == pairs.size
+
+          # Equal records can have different timestamped keys. Preserve the store's precedence for those records.
+          conflicts = pairs.filter_map { |name, key| name if by_name[name].last != key }
+          return by_name.values if conflicts.empty?
+
+          by_key = pairs.index_by(&:last)
+          by_key.values + by_name.except(*conflicts, *by_key.values.map(&:first)).values
+        end
+
         # Reads multiple entries from the cache implementation. Subclasses MAY
         # implement this method.
         def read_multi_entries(names, **options)
