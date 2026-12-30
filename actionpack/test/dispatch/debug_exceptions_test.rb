@@ -95,6 +95,16 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
         rescue
           raise ActionView::Template::Error.new(template)
         end
+      when "/causes_with_different_encodings"
+        begin
+          begin
+            raise "München".encode("ISO-8859-1")
+          rescue
+            raise "Ungültige Karte \xFF".b
+          end
+        rescue
+          raise "Zahlung für Bestellung fehlgeschlagen"
+        end
       when "/cause_mapped_to_rescue_responses"
         begin
           raise ActionController::ParameterMissing, :missing_param_key
@@ -816,6 +826,24 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
       assert_select "code", /syntax error, unexpected|syntax errors found/
     end
     assert_match %r{Showing <i>.*test/dispatch/debug_exceptions_test.rb</i>}, body
+  end
+
+  test "logs exception causes whose messages have different encodings" do
+    @app = ProductionApp
+    output = StringIO.new
+
+    assert_raises(RuntimeError, match: "Zahlung für Bestellung fehlgeschlagen") do
+      get "/causes_with_different_encodings", headers: {
+        "action_dispatch.show_exceptions" => :all,
+        "action_dispatch.logger" => Logger.new(output)
+      }
+    end
+
+    assert_includes output.string, <<~MSG
+      RuntimeError (Zahlung für Bestellung fehlgeschlagen)
+      Caused by: RuntimeError (Ungültige Karte \uFFFD)
+      Caused by: RuntimeError (München)
+    MSG
   end
 
   test "debug exceptions app shows user code that caused the error in source view" do
