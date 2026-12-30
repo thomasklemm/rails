@@ -66,6 +66,14 @@ module ActiveRecord
         end
       end
 
+      def in_lists(table_name)
+        lists = equalities(predicates, false).select do |node|
+          !node.is_a?(Arel::Nodes::Equality) && node.left.try(:relation)&.name == table_name &&
+            Array === node.right && node.right.all? { |value| plain_value?(value) }
+        end
+        WhereClause.new(lists)
+      end
+
       def ast
         if predicates.size == 1 && (node = predicates.first) && !node.eql?("")
           wrap_sql_literal(node)
