@@ -975,7 +975,7 @@ module ActiveRecord
           fields = ["name", "type", "notnull", "dflt_value", "pk"]
           fields << "hidden" if supports_virtual_columns?
 
-          by_stored_name(tables) do |names|
+          structures = by_stored_name(tables) do |names|
             query_all(<<~SQL).group_by { |row| row["table_name"] }
               #{MASTER_CTE}
               SELECT m.name AS table_name, CASE WHEN m.type = 'table' THEN m.sql END AS create_table_sql,
@@ -990,6 +990,13 @@ module ActiveRecord
                 [name, [group.first["create_table_sql"], group.map { |row| row.except("table_name", "create_table_sql") }, name]]
               end
           end
+
+          # The CTE doesn't list tables of attached databases, or sqlite_master itself.
+          (tables - structures.keys).each do |table|
+            structure = query_all("SELECT * FROM pragma_#{table_info_pragma}(#{quote(table)})").to_a
+            structures[table] = [nil, structure, table] if structure.any?
+          end
+          structures
         end
 
         def arel_visitor

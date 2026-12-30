@@ -953,6 +953,18 @@ module ActiveRecord
         end
       end
 
+      def test_columns_and_primary_key_of_a_table_in_an_attached_database
+        @conn.execute "ATTACH ':memory:' AS attached"
+        @conn.execute "CREATE TABLE attached.widgets (widget_id integer PRIMARY KEY, name text)"
+
+        assert_equal %w[ widget_id name ], @conn.columns("widgets").map(&:name)
+        assert_equal "widget_id", @conn.primary_key("widgets")
+      end
+
+      def test_columns_of_sqlite_master
+        assert_equal %w[ type name tbl_name rootpage sql ], @conn.columns("sqlite_master").map(&:name)
+      end
+
       def test_schema_readers_read_a_temporary_table_that_hides_a_permanent_one
         with_example_table "id integer PRIMARY KEY, number integer, CONSTRAINT permanent_check CHECK (number > 0)", "shadowed" do
           @conn.execute 'CREATE TEMP TABLE shadowed (temp_id integer PRIMARY KEY, "temp_name" text COLLATE "NOCASE", CONSTRAINT temp_check CHECK (temp_id > 0))'
