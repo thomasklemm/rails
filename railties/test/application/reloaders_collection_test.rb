@@ -64,6 +64,14 @@ class ReloadersCollectionTest < ActiveSupport::TestCase
     assert_equal 1, collection.size
   end
 
+  test "supports push" do
+    collection = Rails::Application::ReloadersCollection.new
+    reloader = FakeReloader.new
+    collection.push(reloader)
+
+    assert_equal [reloader], collection.to_a
+  end
+
   test "supports enumerable" do
     collection = Rails::Application::ReloadersCollection.new
     r1 = FakeReloader.new
