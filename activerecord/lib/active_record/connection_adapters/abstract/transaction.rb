@@ -338,7 +338,7 @@ module ActiveRecord
         if @run_commit_callbacks
           if records
             if ActiveRecord.before_committed_on_all_records
-              ite = unique_records.sort_by!(&DeadlockPreventionOrder)
+              ite = DeadlockPreventionOrder.sort!(unique_records)
 
               instances_to_run_callbacks_on = records.each_with_object({}) do |record, candidates|
                 candidates[record] = record
@@ -348,7 +348,7 @@ module ActiveRecord
                 record.before_committed! if should_run_callbacks
               end
             else
-              records.uniq.sort_by(&DeadlockPreventionOrder).each(&:before_committed!)
+              DeadlockPreventionOrder.sort!(records.uniq).each(&:before_committed!)
             end
           end
 
@@ -948,8 +948,9 @@ module ActiveRecord
     class DeadlockPreventionOrder # :nodoc:
       include Comparable
 
-      def self.to_proc
-        method(:new).to_proc
+      def self.sort!(records)
+        records.sort_by! { |record| new(record) } if records.size > 1
+        records
       end
 
       # Each Ractor keeps its own cache: a class-level map would not be
