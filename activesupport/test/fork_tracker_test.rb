@@ -186,4 +186,21 @@ class ForkTrackerTest < ActiveSupport::TestCase
   ensure
     ActiveSupport::ForkTracker.unregister(handler)
   end
+
+  def test_unregistering_a_callback_while_callbacks_run_does_not_skip_the_next_one
+    read, write = IO.pipe
+
+    first = ActiveSupport::ForkTracker.after_fork { ActiveSupport::ForkTracker.unregister(first) }
+    second = ActiveSupport::ForkTracker.after_fork { write.write "forked" }
+
+    pid = fork { exit! }
+    write.close
+
+    Process.waitpid(pid)
+    assert_equal "forked", read.read
+    read.close
+  ensure
+    ActiveSupport::ForkTracker.unregister(first)
+    ActiveSupport::ForkTracker.unregister(second)
+  end
 end if Process.respond_to?(:fork)
