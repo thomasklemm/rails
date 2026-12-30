@@ -123,6 +123,13 @@ class FormOptionsHelperTest < ActionView::TestCase
     )
   end
 
+  def test_collection_options_with_proc_selecting_false
+    assert_dom_equal(
+      "<option value=\"true\">Yes</option>\n<option value=\"false\" selected=\"selected\">No</option>",
+      options_from_collection_for_select([["Yes", true], ["No", false]], :last, :first, ->(option) { option.first == "No" })
+    )
+  end
+
   def test_collection_options_with_disabled_value
     assert_dom_equal(
       "<option value=\"&lt;Abe&gt;\">&lt;Abe&gt; went home</option>\n<option value=\"Babe\" disabled=\"disabled\">Babe went home</option>\n<option value=\"Cabe\">Cabe went home</option>",
