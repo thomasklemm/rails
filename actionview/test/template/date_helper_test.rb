@@ -3717,4 +3717,10 @@ class DateHelperTest < ActionView::TestCase
     expected = '<time datetime="2013-02-20T00:00:00+00:00">20 Feb 00:00</time>'
     assert_equal expected, time_tag(time, format: :short)
   end
+
+  def test_time_tag_with_shared_options
+    options = { format: "%Y" }
+    time_tag(Date.new(2012, 1, 1), options)
+    assert_equal '<time datetime="2013-02-20">2013</time>', time_tag(Date.new(2013, 2, 20), options)
+  end
 end

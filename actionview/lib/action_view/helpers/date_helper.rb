@@ -751,7 +751,7 @@ module ActionView
       # # => <time datetime="2010-11-04T17:55:45+01:00"><span>Right now</span></time>
       # ```
       def time_tag(date_or_time, *args, &block)
-        options  = args.extract_options!
+        options  = args.extract_options!.dup
         format   = options.delete(:format) || :long
         content  = args.first || I18n.l(date_or_time, format: format)
 
