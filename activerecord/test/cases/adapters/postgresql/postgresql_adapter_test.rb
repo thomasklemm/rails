@@ -613,6 +613,28 @@ module ActiveRecord
         end
       end
 
+      def test_schema_readers_read_a_temporary_table
+        @connection.execute("CREATE TEMPORARY TABLE temporary_ex (code serial PRIMARY KEY)")
+
+        assert_equal "code", @connection.primary_key("temporary_ex")
+      ensure
+        @connection.execute("DROP TABLE IF EXISTS temporary_ex")
+      end
+
+      def test_schema_readers_read_a_temporary_table_that_hides_a_permanent_one
+        with_example_table do
+          @connection.execute("CREATE TEMPORARY TABLE ex (code serial PRIMARY KEY, name text)")
+          @connection.execute("CREATE INDEX temporary_ex_name ON ex (name)")
+
+          assert_equal %w[ code name ], @connection.columns("ex").map(&:name)
+          assert_equal "code", @connection.primary_key("ex")
+          assert_equal ["temporary_ex_name"], @connection.indexes("ex").map(&:name)
+          assert_equal "id", @connection.primary_key("public.ex")
+        ensure
+          @connection.execute("DROP TABLE IF EXISTS pg_temp.ex")
+        end
+      end
+
       def test_exec_insert_with_returning_disabled
         connection_without_insert_returning do |connection|
           result = assert_deprecated(ActiveRecord.deprecator) do

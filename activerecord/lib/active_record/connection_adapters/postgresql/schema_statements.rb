@@ -1124,25 +1124,22 @@ module ActiveRecord
         end
 
         private
-          # An unqualified name resolves to the first schema on the search path that
-          # has it, the way ::regclass would for a single table. The readers join
-          # what they read against this, so a name is read from the one table it
-          # names rather than from every schema on the path that also has it.
-          def resolved_tables(schema, tables)
+          # The readers join what they read against this, so a name is read from the
+          # one table it names, which can be a temporary one, rather than from every
+          # schema on the search path that also has it.
+          def resolved_tables(tables)
+            names = tables.map { |table| "to_regclass(#{quote(quote_table_name(table))})" }
             <<~SQL.chomp
               WITH tables AS (
-                SELECT DISTINCT ON (c.relname) c.oid, c.relname, c.relkind, c.relpersistence
-                FROM pg_class c
-                JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = #{schema}
-                  AND c.relname IN (#{quoted_table_names(tables)})
-                ORDER BY c.relname, array_position(current_schemas(false), n.nspname)
+                SELECT oid, relname, relkind, relpersistence
+                FROM pg_class
+                WHERE oid IN (#{names.join(", ")})
               )
             SQL
           end
 
           def fetch_indexes(tables)
-            fetch_by_schema(tables) do |schema, group|
+            fetch_by_schema(tables) do |_, group|
               key_count = supports_index_include? ? "d.indnkeyatts" : "d.indnatts"
               nulls_not_distinct = supports_nulls_not_distinct? ? "d.indnullsnotdistinct" : "false"
 
@@ -1151,7 +1148,7 @@ module ActiveRecord
               #
               # t.relname comes last so #build_indexes can keep reading columns by position.
               rows = query_rows(<<~SQL)
-                #{resolved_tables(schema, group)}
+                #{resolved_tables(group)}
                 SELECT distinct i.relname, d.indisunique, d.indoption, pg_get_indexdef(d.indexrelid),
                                 pg_catalog.obj_description(i.oid, 'pg_class') AS comment, d.indisvalid,
                                 #{key_count}, #{nulls_not_distinct}, am.amname,
@@ -1179,12 +1176,12 @@ module ActiveRecord
           end
 
           def fetch_table_options(tables)
-            fetch_by_schema(tables) do |schema, group|
+            fetch_by_schema(tables) do |_, group|
               # A table comes back once per parent it inherits from, and once if it
               # inherits from nothing. A name that resolves to something other than
               # a table has no table options to read.
               by_name = query_all(<<~SQL).group_by { |row| row["table_name"] }
-                #{resolved_tables(schema, group)}
+                #{resolved_tables(group)}
                 SELECT t.relname AS table_name,
                        pg_catalog.obj_description(t.oid, 'pg_class') AS comment,
                        pg_catalog.pg_get_partkeydef(t.oid) AS partition_key,
@@ -1225,9 +1222,9 @@ module ActiveRecord
           end
 
           def fetch_primary_keys(tables)
-            fetch_by_schema(tables) do |schema, group|
+            fetch_by_schema(tables) do |_, group|
               by_name = query_all(<<~SQL).group_by { |row| row["table_name"] }
-                #{resolved_tables(schema, group)}
+                #{resolved_tables(group)}
                 SELECT t.relname AS table_name, a.attname AS column_name
                 FROM pg_constraint c
                 JOIN tables t ON c.conrelid = t.oid
@@ -1336,12 +1333,12 @@ module ActiveRecord
           end
 
           def fetch_foreign_keys(tables, to_table: nil)
-            fetch_by_schema(tables) do |schema, group|
+            fetch_by_schema(tables) do |_, group|
               conenforced_column = supports_enforced_foreign_keys? ? ", c.conenforced AS enforced" : ""
               to_table_condition = "AND c.confrelid = to_regclass(#{quote(quote_table_name(to_table))})" if to_table
 
               rows = query_all(<<~SQL)
-                #{resolved_tables(schema, group)}
+                #{resolved_tables(group)}
                 SELECT t.relname AS from_table, c.confrelid::regclass::text AS to_table, c.conname AS name, c.confupdtype AS on_update, c.confdeltype AS on_delete, c.convalidated AS valid, c.condeferrable AS deferrable, c.condeferred AS deferred, c.conrelid, c.confrelid#{conenforced_column},
                   (
                     SELECT array_agg(a.attname ORDER BY idx)
@@ -1391,11 +1388,11 @@ module ActiveRecord
           end
 
           def fetch_check_constraints(tables)
-            fetch_by_schema(tables) do |schema, group|
+            fetch_by_schema(tables) do |_, group|
               conenforced_column = supports_enforced_check_constraints? ? ", c.conenforced AS enforced" : ""
 
               rows = query_all(<<~SQL)
-                #{resolved_tables(schema, group)}
+                #{resolved_tables(group)}
                 SELECT t.relname AS table_name, conname, pg_get_constraintdef(c.oid, true) AS constraintdef, c.convalidated AS valid#{conenforced_column}
                 FROM pg_constraint c
                 JOIN tables t ON c.conrelid = t.oid
@@ -1421,9 +1418,9 @@ module ActiveRecord
           end
 
           def fetch_exclusion_constraints(tables)
-            fetch_by_schema(tables) do |schema, group|
+            fetch_by_schema(tables) do |_, group|
               rows = query_all(<<~SQL)
-                #{resolved_tables(schema, group)}
+                #{resolved_tables(group)}
                 SELECT t.relname AS table_name, conname, pg_get_constraintdef(c.oid) AS constraintdef, c.condeferrable, c.condeferred
                 FROM pg_constraint c
                 JOIN tables t ON c.conrelid = t.oid
@@ -1456,9 +1453,9 @@ module ActiveRecord
           end
 
           def fetch_unique_constraints(tables)
-            fetch_by_schema(tables) do |schema, group|
+            fetch_by_schema(tables) do |_, group|
               rows = query_all(<<~SQL)
-                #{resolved_tables(schema, group)}
+                #{resolved_tables(group)}
                 SELECT t.relname AS table_name, c.conname, c.conrelid, c.condeferrable, c.condeferred, pg_get_constraintdef(c.oid) AS constraintdef,
                 (
                   SELECT array_agg(a.attname ORDER BY idx)

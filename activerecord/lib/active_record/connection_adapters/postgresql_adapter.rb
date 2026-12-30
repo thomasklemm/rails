@@ -1503,22 +1503,16 @@ module ActiveRecord
         end
 
         def fetch_column_definitions(tables)
-          fetch_by_schema(tables) do |schema, group|
+          fetch_by_schema(tables) do |_, group|
             rows = query_rows(<<~SQL)
+              #{resolved_tables(group)}
               SELECT a.attname, format_type(a.atttypid, a.atttypmod),
                      pg_get_expr(d.adbin, d.adrelid), a.attnotnull, a.atttypid, a.atttypmod,
                      c.collname, col_description(a.attrelid, a.attnum) AS comment,
                      a.attidentity AS identity,
                      #{supports_virtual_columns? ? 'attgenerated' : quote('')} as attgenerated,
                      r.relname
-              FROM (
-                SELECT DISTINCT ON (cls.relname) cls.oid, cls.relname
-                FROM pg_class cls
-                JOIN pg_namespace n ON n.oid = cls.relnamespace
-                WHERE n.nspname = #{schema}
-                  AND cls.relname IN (#{quoted_table_names(group)})
-                ORDER BY cls.relname, array_position(current_schemas(false), n.nspname)
-              ) r
+              FROM tables r
               JOIN pg_attribute a ON a.attrelid = r.oid
               LEFT JOIN pg_attrdef d ON a.attrelid = d.adrelid AND a.attnum = d.adnum
               LEFT JOIN pg_type t ON a.atttypid = t.oid
