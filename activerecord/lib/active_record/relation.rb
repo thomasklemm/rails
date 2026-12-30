@@ -429,7 +429,6 @@ module ActiveRecord
       return false if @none
 
       return super if args.present? || block_given?
-      return records.one? if loaded?
       limited_count == 1
     end
 
@@ -438,7 +437,6 @@ module ActiveRecord
       return false if @none
 
       return super if block_given?
-      return records.many? if loaded?
       limited_count > 1
     end
 
@@ -1769,6 +1767,8 @@ module ActiveRecord
       end
 
       def limited_count
+        return records.size if loaded?
+
         result = limit_value ? count(:all) : limit(2).count(:all)
         # A grouped count returns a hash with one entry per group, and each
         # group is one record of the relation.

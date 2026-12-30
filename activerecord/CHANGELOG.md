@@ -1,3 +1,21 @@
+*   Count unsaved records in `one?` and `many?` on collection associations that
+    aren't loaded.
+
+    ```ruby
+    order.lines.count # => 1
+    order.lines.build
+
+    # Before
+    order.lines.one?  # => true
+    order.lines.many? # => false
+
+    # After
+    order.lines.one?  # => false
+    order.lines.many? # => true
+    ```
+
+    *Thomas Klemm*
+
 *   Leave unreferenced joins out of `distinct.sum`, `distinct.average`, and
     `count`, `maximum` and `minimum` with `group` on relations with `eager_load`,
     if they only use columns of the model's own table.

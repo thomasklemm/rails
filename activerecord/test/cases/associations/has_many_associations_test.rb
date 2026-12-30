@@ -2788,6 +2788,30 @@ class HasManyAssociationsTest < ActiveRecord::TestCase
     assert_equal 3, firm.clients.size
   end
 
+  def test_many_and_one_count_built_records_on_a_new_owner
+    clients = Firm.new.clients
+    clients.build
+    assert_predicate clients, :one?
+
+    clients.build
+    assert_predicate clients, :many?
+  end
+
+  def test_one_counts_a_stored_record_on_a_new_owner
+    clients = Firm.new.clients
+    clients.build(name: "Stored").save!
+
+    assert_predicate clients, :one?
+  end
+
+  def test_many_and_one_count_built_records_alongside_stored_records
+    clients = companies(:first_firm).clients_like_ms
+    clients.build(name: "Microsoft")
+
+    assert_predicate clients, :many?
+    assert_not_predicate clients, :one?
+  end
+
   def test_calling_none_should_count_instead_of_loading_association
     firm = companies(:first_firm)
     assert_queries_count(1) do
