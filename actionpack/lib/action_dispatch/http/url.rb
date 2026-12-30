@@ -332,7 +332,7 @@ module ActionDispatch
       #
       #: () -> String
       def raw_host_with_port
-        @raw_host_with_port ||= if forwarded = x_forwarded_host&.split(/,\s?/)&.last.presence
+        if forwarded = x_forwarded_host&.split(/,\s?/)&.last.presence
           forwarded
         else
           get_header("HTTP_HOST") || "#{server_name}:#{get_header('SERVER_PORT')}"
@@ -346,13 +346,11 @@ module ActionDispatch
       #
       #: () -> String
       def host
-        @host ||= begin
-          raw = raw_host_with_port
-          # Only strip a port when there could be one: a host without a colon
-          # is the common case in production, and the regexp substitution
-          # allocates a String and a MatchData even when nothing matches.
-          raw.include?(":") ? raw.sub(/:\d+$/, "") : raw
-        end
+        raw = raw_host_with_port
+        # Only strip a port when there could be one: a host without a colon
+        # is the common case in production, and the regexp substitution
+        # allocates a String and a MatchData even when nothing matches.
+        raw.include?(":") ? raw.sub(/:\d+$/, "") : raw.dup
       end
 
       # Returns a host:port string for this request, such as "example.com" or

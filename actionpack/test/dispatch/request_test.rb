@@ -819,10 +819,19 @@ class RequestHost < BaseRequestTest
     assert_equal "example.com", stub_request("HTTP_X_FORWARDED_HOST" => "example.com:8080", "HTTP_HOST" => "internal:3000").host
   end
 
-  test "host is memoized per request" do
-    request = stub_request("HTTP_HOST" => "example.com:8080")
-    assert_same request.host, request.host
-    assert_same request.raw_host_with_port, request.raw_host_with_port
+  test "changing the returned host doesn't change the request" do
+    request = stub_request "HTTP_HOST" => +"www.example.com"
+    request.host.sub!("www.", "")
+
+    assert_equal "www.example.com", request.host
+  end
+
+  test "host follows a changed Host header" do
+    request = stub_request "HTTP_HOST" => "example.com"
+    request.host
+    request.headers["Host"] = "example.org"
+
+    assert_equal "example.org", request.host
   end
 
   test "http host" do
