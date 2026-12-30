@@ -8,6 +8,10 @@ module ActiveSupport
   # source location of the syntax error.  That way we can display the error
   # source on error pages in development.
   class SyntaxErrorProxy < ActiveSupport::Delegation::DelegateClass(SyntaxError) # :nodoc:
+    def message
+      super.scrub
+    end
+
     def backtrace
       parse_message_for_trace + super
     end
@@ -52,16 +56,16 @@ module ActiveSupport
 
     private
       def parse_message_for_trace
-        if __getobj__.to_s.start_with?("(eval")
+        if message.start_with?("(eval")
           # If the exception is coming from a call to eval, we need to keep
           # the path of the file in which eval was called to ensure we can
           # return the right source fragment to show the location of the
           # error
           location = __getobj__.backtrace_locations[0]
-          ["#{location.path}:#{location.lineno}: #{__getobj__}"]
+          ["#{location.path}:#{location.lineno}: #{message}"]
         else
           # Only message lines with a file location on them are trace entries
-          __getobj__.to_s.split("\n").grep(/:\d+/)
+          message.split("\n").grep(/:\d+/)
         end
       end
   end
