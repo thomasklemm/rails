@@ -418,10 +418,10 @@ module ActiveSupport
           return {} if names == []
           raw = options&.fetch(:raw, false)
 
-          keys_to_names = names.index_by { |name| normalize_key(name, options) }
-          payloads = read_multi_serialized_entries(keys_to_names.keys, **options)
+          keys = names.map { |name| String.new(normalize_key(name, options)) }
+          payloads = read_multi_serialized_entries(keys.uniq, **options)
 
-          keys_to_names.each_with_object({}) do |(key, name), results|
+          names.zip(keys).each_with_object({}) do |(name, key), results|
             entry = deserialize_entry(payloads[key], raw: raw)
             unless entry.nil? || entry.expired? || entry.mismatched?(normalize_version(name, options))
               results[name] = entry.value

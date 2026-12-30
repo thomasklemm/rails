@@ -106,6 +106,15 @@ module LocalCacheBehavior
     end
   end
 
+  def test_fetch_multi_preserves_each_name_for_the_same_cached_key
+    key = SecureRandom.uuid
+    @cache.with_local_cache do
+      @cache.write(key, 42)
+      values = @cache.fetch_multi(key, key.to_sym) { flunk "Unexpected cache miss" }
+      assert_equal({ key => 42, key.to_sym => 42 }, values)
+    end
+  end
+
   def test_local_cache_of_read_multi_stores_remote_values_locally
     key = SecureRandom.uuid
     value = SecureRandom.alphanumeric
