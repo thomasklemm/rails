@@ -152,9 +152,9 @@ module ActiveRecord
 
         attr_reader :through_scope
 
-        def through_scope_attributes
+        def through_scope_attributes(equality_only: true)
           scope = through_scope || self.scope
-          attributes = scope.where_clause.to_h(through_association.reflection.klass.table_name, equality_only: true)
+          attributes = scope.where_clause.to_h(through_association.reflection.klass.table_name, equality_only: equality_only)
           except_keys = [
             *Array(through_association.reflection.foreign_key),
             through_association.reflection.klass.inheritance_column
@@ -232,7 +232,8 @@ module ActiveRecord
           else
             scope.where! construct_join_attributes(*records, query: true)
           end
-          scope = scope.where(through_scope_attributes)
+          in_conditions = through_scope_attributes(equality_only: false).select { |_, value| value.is_a?(Array) }
+          scope = scope.where(through_scope_attributes).where(in_conditions)
 
           case method
           when :destroy
