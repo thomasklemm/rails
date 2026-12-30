@@ -232,7 +232,8 @@ module ActiveRecord
           else
             scope.where! construct_join_attributes(*records, query: true)
           end
-          scope = scope.where(through_scope_attributes)
+          conditions, = self.scope.where_clause.partition_by_table(scope.table)
+          scope.where_clause |= conditions
 
           case method
           when :destroy
