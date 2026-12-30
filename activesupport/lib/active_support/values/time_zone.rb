@@ -662,7 +662,7 @@ module ActiveSupport
           local < t.at.to_i + t.offset.observed_utc_offset
       end
 
-      transition.offset.observed_utc_offset - transition.previous_offset.observed_utc_offset if transition
+      (transition.offset.observed_utc_offset - transition.previous_offset.observed_utc_offset).seconds if transition
     end
 
     def abbr(time) # :nodoc:
