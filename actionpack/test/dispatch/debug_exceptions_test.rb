@@ -117,6 +117,12 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
         rescue Exception
           raise ActionView::Template::Error.new(template)
         end
+      when "/binary_message_into_view"
+        begin
+          raise "caf\xC3\xA9".b
+        rescue
+          raise ActionView::Template::Error.new(template)
+        end
       when "/framework_raises"
         method_that_raises
       when "/nested_exceptions"
@@ -1024,6 +1030,15 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
     assert_response 500
     assert_no_match %r{<button}, body
     assert_no_match %r{<textarea}, body
+  end
+
+  test "shows a template error with a binary message" do
+    @app = DevelopmentApp
+
+    get "/binary_message_into_view", headers: { "action_dispatch.show_exceptions" => :all }
+
+    assert_response 500
+    assert_select "#container pre code", "caf\u00E9"
   end
 
   test "exception message includes causes for nested exceptions" do
