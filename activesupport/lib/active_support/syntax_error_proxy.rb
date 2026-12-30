@@ -61,7 +61,7 @@ module ActiveSupport
           ["#{location.path}:#{location.lineno}: #{__getobj__}"]
         else
           # Only message lines with a file location on them are trace entries
-          __getobj__.to_s.split("\n").grep(/:\d+/)
+          __getobj__.to_s.scrub.split("\n").grep(/:\d+/)
         end
       end
   end
