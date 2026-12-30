@@ -130,6 +130,14 @@ module ActionDispatch
       assert_not traces.any? { |trace| trace.include?("Compilation Errors") }
     end
 
+    test "an eval syntax error whose message has invalid bytes keeps its trace" do
+      exception = assert_raises(SyntaxError) { raise SyntaxError, "(eval):1: syntax error\n# M\xFCnchen" }
+
+      wrapper = ExceptionWrapper.new(nil, exception)
+
+      assert_includes wrapper.exception.backtrace_locations.first.to_s, "(eval):1: syntax error\n# M\uFFFDnchen"
+    end
+
     test "#source_fragment skips a path that is not a file" do
       exception = begin index; rescue TestError => ex; ex; end
 

@@ -111,6 +111,8 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
         raise ActionController::ParameterMissing.new(:invalid_param_key, %w(valid_param_key))
       when "/original_syntax_error"
         eval "broke_syntax =" # `eval` need for raise native SyntaxError at runtime
+      when "/syntax_error_with_invalid_bytes"
+        raise SyntaxError, "lib/city.rb:4: syntax errors found\n  2 |   # M\xFCnchen"
       when "/syntax_error_into_view"
         begin
           eval "broke_syntax ="
@@ -788,6 +790,16 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
     assert_select "#Application-Trace-0" do
       assert_select "code", /syntax error, unexpected|syntax errors found/
     end
+  end
+
+  test "displays a SyntaxError whose message has invalid bytes" do
+    @app = DevelopmentApp
+
+    get "/syntax_error_with_invalid_bytes", headers: { "action_dispatch.show_exceptions" => :all }
+
+    assert_response 500
+    assert_select "#container .exception-message", /M\uFFFDnchen/
+    assert_select "#Full-Trace-0 code", /lib\/city\.rb:4: syntax errors found/
   end
 
   test "display backtrace on template missing errors" do
