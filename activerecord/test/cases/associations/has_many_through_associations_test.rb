@@ -921,6 +921,9 @@ class HasManyThroughAssociationsTest < ActiveRecord::TestCase
 
     has_many :skimming_readers, -> { where(skimmer: [true, false]) }, class_name: "::Reader", foreign_key: :post_id
     has_many :skimming_people, through: :skimming_readers, source: :person, class_name: "::Person"
+
+    has_many :readers, class_name: "::Reader", foreign_key: :post_id
+    has_many :people_with_skimmer_set, -> { where(readers: { skimmer: [true, false] }) }, through: :readers, source: :person
   end
 
   def test_through_record_does_not_receive_array_where_values_from_through_scope
@@ -931,6 +934,17 @@ class HasManyThroughAssociationsTest < ActiveRecord::TestCase
     reader = Reader.where(post_id: post.id, person_id: person.id).last
     assert_not_nil reader
     assert_equal false, reader.skimmer
+  end
+
+  def test_delete_keeps_through_records_outside_array_where_values
+    post = ArrayWherePost.create!(title: "title", body: "body")
+    person = people(:david)
+    post.readers.create!(person: person, skimmer: true)
+    other_reader = post.readers.create!(person: person, skimmer: nil)
+
+    post.people_with_skimmer_set.delete(person)
+
+    assert_equal [other_reader], post.readers.reload
   end
 
   def test_associate_with_create_and_no_options
