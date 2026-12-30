@@ -125,7 +125,7 @@ module AbstractController
         if from_value = options.delete(from)
           filters = options[:filters]
           from_value = ActionFilter.new(filters, from, from_value)
-          options[to] = Array(options[to]).unshift(from_value)
+          options[to] = [from_value] + Array(options[to])
         end
       end
 

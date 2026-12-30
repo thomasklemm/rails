@@ -702,6 +702,17 @@ class FilterTest < ActionController::TestCase
     assert_not @controller.instance_variable_defined?(:@ran_conditional_index_proc)
   end
 
+  def test_only_does_not_affect_another_callback_sharing_the_same_conditions
+    controller = Class.new(ConditionalFilterController) do
+      conditions = [-> { true }]
+      before_action :ensure_login, only: :show, if: conditions
+      before_action :clean_up_tmp, if: conditions
+    end
+
+    test_process(controller, "another_action")
+    assert_equal %w( clean_up_tmp ), @controller.instance_variable_get(:@ran_filter)
+  end
+
   def test_running_before_and_after_condition_actions
     test_process(BeforeAndAfterConditionController)
     assert_equal %w( ensure_login clean_up_tmp), @controller.instance_variable_get(:@ran_filter)
