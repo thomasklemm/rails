@@ -807,6 +807,17 @@ module ActiveRecord
     end
 
     private
+      def method_missing(name, ...)
+        return super unless self.class.public_method_defined?(name)
+
+        # An override called super, but its generated method was undefined, for
+        # example by reset_column_information. Define it and resume there.
+        self.class.define_attribute_methods
+        method = self.class.public_instance_method(name)
+        method = method.super_method while method && !method.owner.is_a?(GeneratedAttributeMethods)
+        method ? method.bind_call(self, ...) : super
+      end
+
       def attribute_method?(attr_name)
         @attributes&.key?(attr_name)
       end

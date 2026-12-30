@@ -1304,6 +1304,29 @@ class AttributeMethodsTest < ActiveRecord::TestCase
     end
   end
 
+  test "overridden attribute methods can call super after reset_column_information" do
+    topic_class = Class.new(ActiveRecord::Base) do
+      self.table_name = "topics"
+
+      def title
+        "title:#{super}"
+      end
+
+      def title=(value)
+        super(value.strip)
+      end
+    end
+
+    topic = topic_class.new(title: "a")
+
+    topic_class.reset_column_information
+    assert_equal "title:a", topic.title
+
+    topic_class.reset_column_information
+    topic.title = " b "
+    assert_equal "title:b", topic.title
+  end
+
   test "#define_attribute_methods brings back undefined aliases" do
     topic_class = Class.new(ActiveRecord::Base) do
       self.table_name = "topics"
