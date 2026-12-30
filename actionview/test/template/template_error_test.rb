@@ -51,6 +51,17 @@ class TemplateErrorTest < ActiveSupport::TestCase
     assert_equal [], error.annotated_source_code
   end
 
+  def test_line_number_when_the_message_has_invalid_encoding
+    view = ActionView::Base.with_empty_template_cache.empty
+
+    error = assert_raises(ActionView::Template::Error) do
+      view.render(inline: "\n<%= raise message %>", locals: { message: "M\xFCnchen" })
+    end
+
+    assert_equal "2", error.line_number
+    assert_equal "M\xFCnchen", error.message
+  end
+
   def test_templates_lists_the_rendering_templates_from_the_innermost
     view_paths = ActionView::PathSet.new([ActionView::FixtureResolver.new(
       "tests/show.html.erb" => "<%= render 'tests/list' %>",
