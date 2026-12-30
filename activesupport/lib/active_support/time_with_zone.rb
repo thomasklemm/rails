@@ -668,7 +668,7 @@ module ActiveSupport
           period || @time_zone.period_for_local(@time)
         rescue ::TZInfo::PeriodNotFound
           # time is in the "spring forward" gap, so we're moving the time forward by the gap's length and trying again
-          @time += @time_zone.spring_forward_gap_for_local(@time) || 1.hour
+          @time += @time_zone.spring_forward_gap_for_local(@time) || Duration.hours(1)
           retry
         end
       end

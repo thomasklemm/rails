@@ -1,3 +1,10 @@
+*   Fix `Time#change` raising `TZInfo::PeriodNotFound` when the new local time
+    is skipped by a daylight saving change, for times whose zone is an
+    `ActiveSupport::TimeZone` or a `TZInfo::Timezone`. It now moves forward by
+    the length of the gap, as `TimeWithZone#change` does.
+
+    *Thomas Klemm*
+
 *   Freeze the inflection rules once the application has booted.
 
     Adding or clearing rules after that raises a `FrozenError`. This includes

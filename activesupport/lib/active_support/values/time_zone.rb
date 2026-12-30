@@ -657,12 +657,12 @@ module ActiveSupport
 
       # The gap spans from the transition's +local_end_at+ to its
       # +local_start_at+, compared here as wall clock seconds like +time+.
-      transition = tzinfo.transitions_up_to(time + 1.day, time - 1.day).find do |t|
+      transition = tzinfo.transitions_up_to(time + Duration.days(1), time - Duration.days(1)).find do |t|
         t.at.to_i + t.previous_offset.observed_utc_offset <= local &&
           local < t.at.to_i + t.offset.observed_utc_offset
       end
 
-      (transition.offset.observed_utc_offset - transition.previous_offset.observed_utc_offset).seconds if transition
+      Duration.seconds(transition.offset.observed_utc_offset - transition.previous_offset.observed_utc_offset) if transition
     end
 
     def abbr(time) # :nodoc:

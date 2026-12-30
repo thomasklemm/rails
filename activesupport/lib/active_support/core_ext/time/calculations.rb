@@ -185,11 +185,17 @@ class Time
       ::Time.utc(new_year, new_month, new_day, new_hour, new_min, new_sec)
     elsif zone.respond_to?(:utc_to_local)
       # Prefer this time's offset, so a repeated hour keeps the occurrence it is in.
-      new_time = (::Time.utc(new_year, new_month, new_day, new_hour, new_min, new_sec) - utc_offset).getlocal(zone)
+      local_time = ::Time.utc(new_year, new_month, new_day, new_hour, new_min, new_sec)
+      new_time = (local_time - utc_offset).getlocal(zone)
       if new_time.utc_offset == utc_offset
         new_time
       else
-        ::Time.new(new_year, new_month, new_day, new_hour, new_min, new_sec, zone)
+        begin
+          ::Time.new(new_year, new_month, new_day, new_hour, new_min, new_sec, zone)
+        rescue ::TZInfo::PeriodNotFound
+          time_zone = ::Time.find_zone(zone) or raise
+          ActiveSupport::TimeWithZone.new(nil, time_zone, local_time).getlocal(zone)
+        end
       end
     elsif zone
       ::Time.local(new_sec, new_min, new_hour, new_day, new_month, new_year, nil, nil, isdst, nil)

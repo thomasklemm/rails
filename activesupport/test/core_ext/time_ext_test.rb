@@ -523,6 +523,27 @@ class TimeExtCalculationsTest < ActiveSupport::TestCase
     end
   end
 
+  def test_adding_a_day_to_a_zoned_time_in_the_spring_forward_gap
+    with_tz_default "Europe/Berlin" do
+      time = Time.zone.local(2026, 3, 28, 2, 30, 0, 123456.789r).to_time
+
+      tomorrow = time + 1.day
+
+      assert_equal Time.zone.local(2026, 3, 29, 3, 30, 0, 123456.789r), tomorrow
+      assert_same Time.zone, tomorrow.zone
+    end
+  end
+
+  def test_change_moves_forward_by_the_half_hour_gap_with_a_tzinfo_zone
+    zone = TZInfo::Timezone.get("Australia/Lord_Howe")
+    time = Time.new(2026, 10, 4, 12, 0, 0, zone)
+
+    changed = time.change(hour: 2, min: 15)
+
+    assert_equal Time.new(2026, 10, 4, 2, 45, 0, zone), changed
+    assert_same zone, changed.zone
+  end
+
   def test_change_preserves_offset_for_zoned_times_around_end_of_dst
     with_tz_default "US/Eastern" do
       # DST ended just before 2005-10-30 2:00:00 AM in US/Eastern, and clocks
