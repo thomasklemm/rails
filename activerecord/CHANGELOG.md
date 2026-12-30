@@ -1,3 +1,21 @@
+*   Count unsaved records in `one?` and `many?` on collection associations that
+    aren't loaded.
+
+    ```ruby
+    order.lines.count # => 1
+    order.lines.build
+
+    # Before
+    order.lines.one?  # => true
+    order.lines.many? # => false
+
+    # After
+    order.lines.one?  # => false
+    order.lines.many? # => true
+    ```
+
+    *Thomas Klemm*
+
 *   Fix `eager_load` and `joins` of a nested `has_many :through` with a
     `source_type:` ignoring the scope of the source association.
 

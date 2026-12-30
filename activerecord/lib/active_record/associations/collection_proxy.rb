@@ -1296,6 +1296,12 @@ module ActiveRecord
       delegate(*delegate_methods, to: :scope)
 
       private
+        def limited_count
+          return @association.size if null_scope?
+
+          super + @association.target.count(&:new_record?)
+        end
+
         def find_nth_with_limit(index, limit)
           load_target if find_from_target?
           super
