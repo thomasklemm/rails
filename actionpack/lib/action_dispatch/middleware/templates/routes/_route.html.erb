@@ -17,7 +17,7 @@
       action_line = route[:action_source_line]
     %>
     <% if editor && action_file && action_line %>
-      <%= link_to("✏️", editor.url_for(action_file, action_line), class: "edit-icon") %>
+      <%= link_to("&#x270F;&#xFE0F;".html_safe, editor.url_for(action_file, action_line), class: "edit-icon") %>
     <% end %>
     <%= route[:reqs] %>
   </td>

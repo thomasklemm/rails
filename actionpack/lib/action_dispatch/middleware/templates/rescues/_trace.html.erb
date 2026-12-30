@@ -20,7 +20,7 @@
         <% trace.each do |frame| %>
           <div class="trace">
             <% file_url = editor_url(frame[:trace]) %>
-            <%= file_url && link_to("✏️", file_url, class: "edit-icon") %>
+            <%= file_url && link_to("&#x270F;&#xFE0F;".html_safe, file_url, class: "edit-icon") %>
             <a class="trace-frames trace-frames-<%= error_index %>" data-exception-object-id="<%= frame[:exception_object_id] %>" data-frame-id="<%= frame[:id] %>" href="#">
               <%= frame[:trace] %>
             </a>

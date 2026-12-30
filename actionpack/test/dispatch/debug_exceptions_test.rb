@@ -117,6 +117,14 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
         rescue Exception
           raise ActionView::Template::Error.new(template)
         end
+      when "/binary_message_into_view"
+        begin
+          raise "caf\xC3\xA9".b
+        rescue
+          raise ActionView::Template::Error.new(template)
+        end
+      when "/binary_routing_error"
+        raise ActionController::RoutingError, "caf\xC3\xA9".b
       when "/framework_raises"
         method_that_raises
       when "/nested_exceptions"
@@ -159,6 +167,7 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
   # Gives the "displays routes in a table" test below something to find.
   append_routes(SharedTestRoutes) do
     get "/debug_exceptions/routing_table(/:id)(.:format)", to: "debug_exceptions#routing_table"
+    get "/debug_exceptions/hello", to: "debug_exceptions_test/simple#hello"
   end
   ProductionApp  = build_app(Boomer.new(false), RoutesApp)
   DevelopmentApp = build_app(Boomer.new(true), RoutesApp)
@@ -1024,6 +1033,27 @@ class DebugExceptionsTest < ActionDispatch::IntegrationTest
     assert_response 500
     assert_no_match %r{<button}, body
     assert_no_match %r{<textarea}, body
+  end
+
+  test "shows a template error with a binary message" do
+    @app = DevelopmentApp
+
+    get "/binary_message_into_view", headers: { "action_dispatch.show_exceptions" => :all }
+
+    assert_response 500
+    assert_select "#container pre code", "caf\u00E9"
+  end
+
+  test "shows a routing error with a binary message when an editor is configured" do
+    @app = DevelopmentApp
+
+    ActiveSupport::Editor.stub(:current, ActiveSupport::Editor.find("atom")) do
+      get "/binary_routing_error", headers: { "action_dispatch.show_exceptions" => :all }
+    end
+
+    assert_response 404
+    assert_select "#container h2", "caf\u00E9"
+    assert_select "#route_table a.edit-icon", "\u270F\uFE0F"
   end
 
   test "exception message includes causes for nested exceptions" do
