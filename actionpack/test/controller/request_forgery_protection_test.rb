@@ -2058,6 +2058,43 @@ class HeaderOrLegacyTokenProtectionControllerTest < ActionController::TestCase
     end
 end
 
+class RequestForgeryProtectionOutsideControllerTest < ActiveSupport::TestCase
+  class TokenVerifier
+    def self.config
+      @config ||= ActiveSupport::InheritableOptions.new(ActionController::Base.config)
+    end
+
+    def config
+      self.class.config
+    end
+
+    include ActionController::RequestForgeryProtection
+    self.allow_forgery_protection = true
+
+    attr_accessor :request
+    delegate :params, :session, to: :request
+  end
+
+  test "falls back to the token in a class that is not a controller" do
+    token = Base64.urlsafe_encode64("railstestrailstestrailstestrails")
+    other_token = Base64.urlsafe_encode64("testrailstestrailstestrailstestr")
+
+    assert verified_request?(token, session_token: token)
+    assert_not verified_request?(other_token, session_token: token)
+  end
+
+  private
+    def verified_request?(token, session_token:)
+      verifier = TokenVerifier.new
+      verifier.request = ActionDispatch::TestRequest.create(
+        "REQUEST_METHOD" => "POST",
+        "rack.session" => { _csrf_token: session_token },
+        "action_dispatch.request.parameters" => { "authenticity_token" => token }.with_indifferent_access
+      )
+      verifier.send(:verified_request?)
+    end
+end
+
 class ConfiguredVerificationStrategyTest < ActiveSupport::TestCase
   test "protect_from_forgery respects configured verification strategy when :using is not provided" do
     old_strategy = ActionController::Base.forgery_protection_verification_strategy
