@@ -184,10 +184,22 @@ module ActionDispatch
         level = request.get_header("action_dispatch.debug_exception_log_level")
 
         if logger.formatter && logger.formatter.respond_to?(:tags_text)
-          logger.add(level, lines.join("\n#{logger.formatter.tags_text}"))
+          logger.add(level, join_lines(lines, "\n#{logger.formatter.tags_text}"))
         else
-          logger.add(level, lines.join("\n"))
+          logger.add(level, join_lines(lines, "\n"))
         end
+      end
+
+      def join_lines(lines, separator)
+        lines.join(separator)
+      rescue Encoding::CompatibilityError
+        lines.map { |line| to_utf8(line) }.join(separator)
+      end
+
+      def to_utf8(line)
+        line = line.to_s
+        line = line.dup.force_encoding(Encoding::UTF_8) if line.encoding == Encoding::BINARY
+        line.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
       end
 
       def logger(request)
