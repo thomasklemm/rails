@@ -122,6 +122,15 @@ if ActiveRecord::Base.lease_connection.supports_virtual_columns?
       assert_equal 2, fixtures.size
     end
 
+    def test_readonly_stored_column_is_refreshed_on_update
+      model = Class.new(VirtualColumn) { attr_readonly :upper_name }
+      record = model.create!(name: "Rails")
+      record.update!(name: "Ruby")
+
+      assert_equal "RUBY", record.upper_name
+      assert_equal ["RAILS", "RUBY"], record.saved_change_to_upper_name
+    end
+
     def test_stored_columns_are_deserialized_on_update
       @connection.change_table :virtual_columns do |t|
         t.jsonb :data
