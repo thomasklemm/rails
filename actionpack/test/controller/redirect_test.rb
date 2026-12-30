@@ -45,6 +45,12 @@ class RedirectController < ActionController::Base
     redirect_to({ action: "hello_world" }, { status: 301 })
   end
 
+  attr_writer :destination, :redirect_options
+
+  def redirect_with_shared_options
+    redirect_to @destination, @redirect_options
+  end
+
   def redirect_with_protocol
     redirect_to action: "hello_world", protocol: "https"
   end
@@ -277,6 +283,22 @@ class RedirectTest < ActionController::TestCase
     get :redirect_with_status_hash
     assert_response 301
     assert_equal "http://test.host/redirect/hello_world", redirect_to_url
+  end
+
+  def test_redirect_with_shared_options
+    @controller.destination = { action: "hello_world", host: "example.org", status: :see_other }
+    @controller.redirect_options = { allow_other_host: true, notice: "Saved", flash: { undo: true } }
+
+    with_action_on_open_redirect(:raise) do
+      2.times do
+        get :redirect_with_shared_options
+        assert_response :see_other
+        assert_equal "http://example.org/redirect/hello_world", redirect_to_url
+        assert_equal "Saved", flash[:notice]
+        assert_equal true, flash[:undo]
+        @request.reset_session
+      end
+    end
   end
 
   def test_redirect_with_protocol
