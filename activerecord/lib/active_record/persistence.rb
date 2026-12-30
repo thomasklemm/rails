@@ -1001,13 +1001,13 @@ module ActiveRecord
       end
 
       def _update_row(attribute_names, attempted_action = "update")
-        _update_row_with_constraints(attribute_names, _query_constraints_hash)
+        _update_row_with_constraints(attribute_names, _query_constraints_hash, attempted_action)
       end
 
-      def _update_row_with_constraints(attribute_names, constraints)
+      def _update_row_with_constraints(attribute_names, constraints, attempted_action)
         returning_columns = self.class.with_connection do |c|
-          if c.supports_update_returning?
-            self.class._returning_columns_for_update(c)
+          if attempted_action != "touch" && c.supports_update_returning?
+            self.class._returning_columns_for_update(c).select { |name| _has_attribute?(name) }
           else
             []
           end

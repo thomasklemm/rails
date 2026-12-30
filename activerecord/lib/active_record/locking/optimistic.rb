@@ -168,7 +168,7 @@ module ActiveRecord
 
             self[locking_column] += 1
 
-            affected_rows = _update_row_with_constraints(attribute_names, update_constraints)
+            affected_rows = _update_row_with_constraints(attribute_names, update_constraints, attempted_action)
 
             if affected_rows != 1
               raise ActiveRecord::StaleObjectError.new(self, attempted_action)
