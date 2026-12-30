@@ -1007,7 +1007,7 @@ module ActiveRecord
       def _update_row_with_constraints(attribute_names, constraints)
         returning_columns = self.class.with_connection do |c|
           if c.supports_update_returning?
-            self.class._returning_columns_for_update(c)
+            self.class._returning_columns_for_update(c).select { |name| _has_attribute?(name) }
           else
             []
           end
@@ -1025,6 +1025,7 @@ module ActiveRecord
           returning_columns.zip(returning_values).each do |column, value|
             _write_attribute(column, type_for_attribute(column).deserialize(value))
           end if returning_values.present?
+          attribute_names.concat(returning_columns)
 
           result.affected_rows
         else
