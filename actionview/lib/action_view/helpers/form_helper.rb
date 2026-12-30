@@ -501,6 +501,7 @@ module ActionView
       def form_for(record, options = {}, &block)
         raise ArgumentError, "Missing block" unless block_given?
 
+        options = options.dup
         case record
         when String, Symbol
           model       = false
@@ -534,8 +535,7 @@ module ActionView
         as = options[:as]
         namespace = options[:namespace]
         action = object.respond_to?(:persisted?) && object.persisted? ? :edit : :new
-        options[:html] ||= {}
-        options[:html].reverse_merge!(
+        options[:html] = (options[:html] || {}).reverse_merge(
           class:  as ? "#{action}_#{as}" : dom_class(object, action),
           id:     (as ? [namespace, action, as] : [namespace, dom_id(object, action)]).compact.join("_").presence,
         )
@@ -1809,7 +1809,7 @@ module ActionView
         def html_options_for_form_with(url_for_options = nil, model = nil, html: {}, local: !form_with_generates_remote_forms,
           skip_enforcing_utf8: nil, **options)
           html_options = options.slice(:id, :class, :multipart, :method, :data, :authenticity_token).merge!(html)
-          html_options[:remote] = html.delete(:remote) || !local
+          html_options[:remote] = html.fetch(:remote, nil) || !local
           html_options[:method] ||= :patch if model.respond_to?(:persisted?) && model.persisted?
           if skip_enforcing_utf8.nil?
             if options.key?(:enforce_utf8)
