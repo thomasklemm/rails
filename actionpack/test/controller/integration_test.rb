@@ -1497,6 +1497,29 @@ class IntegrationRequestEncodersTest < ActionDispatch::IntegrationTest
     end
   end
 
+  def test_get_with_explicit_body_kwarg
+    with_routing do |routes|
+      routes.draw do
+        get "/foos_json", to: FooController, action: :foos_json
+      end
+
+      get "/foos_json", body: { foo: "fighters" }, as: :json
+
+      assert_equal "http://www.example.com/foos_json", request.url
+      assert_equal({ "foo" => "fighters" }, response.parsed_body)
+
+      get "/foos_json", body: { "foo[]" => ["a", "b"] }
+
+      assert_equal "http://www.example.com/foos_json", request.url
+      assert_equal({ "foo" => ["a", "b"] }, request.request_parameters)
+
+      get "/foos_json", body: { foo: Rack::Test::UploadedFile.new(__FILE__) }
+
+      assert_equal "http://www.example.com/foos_json", request.url
+      assert_equal "integration_test.rb", request.request_parameters["foo"].original_filename
+    end
+  end
+
   def test_post_with_query_and_body_kwargs
     with_routing do |routes|
       routes.draw do

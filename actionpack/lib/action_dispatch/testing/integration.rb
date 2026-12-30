@@ -307,6 +307,20 @@ module ActionDispatch
         # path is always a full URI.
         uri = build_full_uri(path, request_env)
 
+        if method == :get && body
+          input = request_env.delete(:params)
+          request_env["CONTENT_TYPE"] ||= Mime[:url_encoded_form].to_s
+
+          if input.is_a?(Hash)
+            if multipart = session.send(:build_multipart, input)
+              request_env["CONTENT_TYPE"] = "multipart/form-data; boundary=#{Rack::Test::MULTIPART_BOUNDARY}"
+            end
+            input = multipart || session.send(:build_nested_query, input)
+          end
+
+          request_env[:input] = input
+        end
+
         if method == :get && String === request_env[:params]
           # rack-test will needlessly parse and rebuild a :params
           # querystring, using Rack's query parser. At best that's a
