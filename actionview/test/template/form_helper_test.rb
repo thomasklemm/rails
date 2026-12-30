@@ -4333,6 +4333,20 @@ class FormHelperTest < ActionView::TestCase
     assert_dom_equal expected, @rendered
   end
 
+  def test_form_for_with_shared_options
+    expected = whole_form("/posts/123", "edit_post_123", "edit_post", method: "patch", remote: true)
+
+    options = { remote: true, html: {} }
+    form_for(Post.new, options) { }
+    form_for(@post, options) { }
+    assert_dom_equal expected, @rendered
+
+    html = { remote: true }
+    form_for(:post, url: "/posts", html: html) { }
+    form_for(@post, html: html) { }
+    assert_dom_equal expected, @rendered
+  end
+
   def test_form_for_with_new_object
     post = Post.new
     post.persisted = false
