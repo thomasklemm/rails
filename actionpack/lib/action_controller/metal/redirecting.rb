@@ -153,8 +153,9 @@ module ActionController
       raise ActionControllerError.new("Cannot redirect to nil!") unless options
       raise AbstractController::DoubleRenderError if response_body
 
-      allow_other_host = response_options.delete(:allow_other_host)
+      allow_other_host = response_options[:allow_other_host] if response_options.key?(:allow_other_host)
 
+      options = options.dup if options.is_a?(Hash)
       proposed_status = _extract_redirect_to_status(options, response_options)
 
       redirect_to_location = _compute_redirect_to_location(request, options)
