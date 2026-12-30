@@ -1263,6 +1263,17 @@ module ActiveRecord
       delegate(*delegate_methods, to: :scope)
 
       private
+        def limited_count
+          if loaded? && !@association.target.empty?
+            # A read during the save could drop records that aren't loaded yet.
+            @association.records.size
+          elsif loaded? || null_scope?
+            @association.size
+          else
+            super + @association.target.count(&:new_record?)
+          end
+        end
+
         def find_nth_with_limit(index, limit)
           load_target if find_from_target?
           super

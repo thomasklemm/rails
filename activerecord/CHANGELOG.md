@@ -1,3 +1,21 @@
+*   Count unsaved records in `one?` and `many?` on collection associations that
+    aren't loaded.
+
+    ```ruby
+    order.lines.count # => 1
+    order.lines.build
+
+    # Before
+    order.lines.one?  # => true
+    order.lines.many? # => false
+
+    # After
+    order.lines.one?  # => false
+    order.lines.many? # => true
+    ```
+
+    *Thomas Klemm*
+
 *   Fix the size in the collection cache version with `distinct`.
 
     The rows were counted before `DISTINCT` merged them unless the relation was
