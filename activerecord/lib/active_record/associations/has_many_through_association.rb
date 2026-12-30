@@ -232,7 +232,12 @@ module ActiveRecord
           else
             scope.where! construct_join_attributes(*records, query: true)
           end
+<<<<<<< Updated upstream
           scope = scope.where(through_scope_attributes)
+=======
+          conditions, = self.scope.where_clause.partition_by_table(scope.table)
+          scope.where_clause |= conditions
+>>>>>>> Stashed changes
 
           case method
           when :destroy
