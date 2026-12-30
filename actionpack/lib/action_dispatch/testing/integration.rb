@@ -307,6 +307,12 @@ module ActionDispatch
         # path is always a full URI.
         uri = build_full_uri(path, request_env)
 
+        if method == :get && body
+          input = request_env.delete(:params)
+          request_env[:input] = input.is_a?(Hash) ? Rack::Utils.build_nested_query(input) : input
+          request_env["CONTENT_TYPE"] ||= Mime[:url_encoded_form].to_s
+        end
+
         if method == :get && String === request_env[:params]
           # rack-test will needlessly parse and rebuild a :params
           # querystring, using Rack's query parser. At best that's a
