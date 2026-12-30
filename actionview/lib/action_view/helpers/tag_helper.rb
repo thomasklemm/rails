@@ -1614,7 +1614,8 @@ module ActionView
         private
           def tag_string(name, options, content = nil, escape: true, &block)
             if content && block_given?
-              content += @view_context.capture(self, &block)
+              content = ERB::Util.html_escape(content) if escape
+              content = "#{content}#{@view_context.capture(self, &block)}".html_safe
             elsif block_given?
               content = @view_context.capture(self, &block)
             end
