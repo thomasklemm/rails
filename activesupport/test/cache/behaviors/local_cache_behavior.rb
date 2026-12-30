@@ -118,6 +118,16 @@ module LocalCacheBehavior
     end
   end
 
+  def test_mutating_a_raw_multi_read_does_not_change_the_local_cache
+    key = SecureRandom.uuid
+    @cache.write(key, "7", raw: true)
+
+    @cache.with_local_cache do
+      @cache.read_multi(key, raw: true).fetch(key) << "x"
+      assert_equal "7", @cache.read(key, raw: true)
+    end
+  end
+
   def test_local_cache_of_read_multi_records_misses
     key = SecureRandom.uuid
     @cache.with_local_cache do

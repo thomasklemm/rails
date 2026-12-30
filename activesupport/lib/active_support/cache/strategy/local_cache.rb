@@ -190,6 +190,7 @@ module ActiveSupport
               end
             end
             payloads.compact!
+            payloads.transform_values!(&:dup) if options[:raw]
             payloads
           end
 
