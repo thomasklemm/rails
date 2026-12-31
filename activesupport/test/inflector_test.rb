@@ -736,6 +736,15 @@ class InflectorTest < ActiveSupport::TestCase
     end
   end
 
+  def test_freezing_inflections_twice
+    inflections = ActiveSupport::Inflector::Inflections.new
+    inflections.uncountable("series")
+
+    2.times { inflections.freeze }
+
+    assert inflections.uncountables.uncountable?("series")
+  end
+
   def test_clear_inflections_with_acronyms
     ActiveSupport::Inflector.inflections do |inflect|
       inflect.clear(:acronyms)
