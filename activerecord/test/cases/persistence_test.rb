@@ -433,6 +433,23 @@ class PersistenceTest < ActiveRecord::TestCase
     assert_equal previously_written_on, topic.written_on
   end
 
+  def test_increment_with_touch_updates_readonly_timestamps
+    klass = Class.new(Topic) { attr_readonly :updated_at, :written_on }
+    topic = klass.find(topics(:first).id)
+
+    travel(1.second) do
+      topic.increment!(:replies_count, touch: :written_on)
+      assert_equal Time.current, topic.updated_at
+      assert_equal Time.current, topic.written_on
+    end
+
+    persisted = Topic.find(topic.id)
+    assert_equal 2, persisted.replies_count
+    assert_equal persisted.updated_at, topic.updated_at
+    assert_equal persisted.written_on, topic.written_on
+    assert_not_predicate topic, :changed?
+  end
+
   def test_increment_does_not_modify_touch_option
     topic = topics(:first)
     touch = [:written_on, { time: Time.utc(2021, 1, 1) }].freeze

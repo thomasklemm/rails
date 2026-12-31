@@ -719,7 +719,7 @@ module ActiveRecord
       # otherwise they would drift from the database values.
       if affected_rows > 0
         touch_updates.each do |name, value|
-          _write_attribute(name, value)
+          @attributes.write_from_user(name, value)
           clear_attribute_change(name)
         end
       end
