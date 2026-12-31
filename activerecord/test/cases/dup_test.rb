@@ -98,6 +98,66 @@ module ActiveRecord
       assert_not_predicate duped, :author_name_came_from_user?
     end
 
+    def test_dup_of_new_record_does_not_share_nested_values
+      klass = Class.new(ActiveRecord::Base) do
+        self.table_name = "topics"
+        serialize :content, coder: JSON
+        attribute :metadata, :json, default: -> { { "tags" => ["ruby"] } }
+      end
+      topic = klass.new(content: { "tags" => [] })
+      topic.content["tags"] << "ruby"
+      topic.metadata
+
+      duped = topic.dup
+      duped.content["tags"] << "rails"
+      duped.metadata["tags"].first << "!"
+
+      assert_equal ["ruby"], topic.content["tags"]
+      assert_equal ["ruby"], topic.metadata["tags"]
+      assert_equal ["ruby", "rails"], duped.content["tags"]
+      assert_equal ["ruby!"], duped.metadata["tags"]
+    end
+
+    def test_dup_of_new_record_keeps_records_in_values
+      klass = Class.new(ActiveRecord::Base) do
+        self.table_name = "topics"
+        attribute :related
+      end
+      related = Topic.create!
+      topic = klass.new(related: [related])
+      topic.related
+
+      assert_same related, topic.dup.related.first
+    end
+
+    def test_dup_of_new_record_does_not_change_yaml_with_aliases
+      klass = Class.new(ActiveRecord::Base) do
+        self.table_name = "topics"
+        serialize :content, coder: YAML
+      end
+      tags = []
+      topic = klass.new(content: { "a" => tags, "b" => tags })
+      topic.clear_changes_information
+      topic.content
+
+      assert_not_predicate topic.dup, :content_changed?
+    end
+
+    def test_dup_of_new_record_copies_a_repeated_frozen_value_separately
+      klass = Class.new(ActiveRecord::Base) do
+        self.table_name = "topics"
+        attribute :metadata, :json, default: -> { {} }
+      end
+      hours = [9].freeze
+      topic = klass.new
+      topic.metadata["mon"] = topic.metadata["tue"] = hours
+
+      duped = topic.dup
+      duped.metadata["mon"] << 17
+
+      assert_equal({ "mon" => [9, 17], "tue" => [9] }, duped.metadata)
+    end
+
     def test_dup_of_destroyed_record_saves_all_attributes
       [true, false].each do |partial_inserts|
         Topic.with(partial_inserts: partial_inserts) do

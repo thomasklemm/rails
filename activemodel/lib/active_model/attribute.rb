@@ -121,6 +121,12 @@ module ActiveModel
       end
     end
 
+    def dup_with_nested_values # :nodoc:
+      attribute = dup
+      attribute.value = copy_nested(@value) if @value.is_a?(Hash) || @value.is_a?(Array)
+      attribute
+    end
+
     def type_cast(*)
       raise NotImplementedError
     end
@@ -183,9 +189,28 @@ module ActiveModel
       end
     end
 
+    protected
+      attr_writer :value
+
     private
       attr_reader :original_attribute
       alias :assigned? :original_attribute
+
+      def copy_nested(value, copies = {}.compare_by_identity)
+        return copies[value] if copies.key?(value)
+
+        case value
+        when Hash, Array, String
+          copy = value.dup
+          # A frozen value may be a constant, whose copies must stay separate.
+          copies[value] = copy unless value.frozen?
+          copy.transform_values! { |nested| copy_nested(nested, copies) } if value.is_a?(Hash)
+          copy.map! { |nested| copy_nested(nested, copies) } if value.is_a?(Array)
+          copy
+        else
+          value
+        end
+      end
 
       def initialize_dup(other)
         if @value&.duplicable?

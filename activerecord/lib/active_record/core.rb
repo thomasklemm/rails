@@ -638,8 +638,8 @@ module ActiveRecord
       super
     end
 
-    def init_attributes(_) # :nodoc:
-      attrs = @attributes.deep_dup
+    def init_attributes(other) # :nodoc:
+      attrs = other.new_record? ? @attributes.map(&:dup_with_nested_values) : @attributes.deep_dup
 
       if primary_key_is_composite?
         @primary_key.each { |key| attrs.reset(key) }
