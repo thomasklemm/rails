@@ -555,10 +555,9 @@ module ActiveRecord
           @attributes = attributes
           @mutations_from_database = nil
           @mutations_before_last_save = nil
-          columns = self.class.primary_key_definition.columns
-          restored_id = Array(restore_state[:id])
-          if columns.map { |col| @attributes.fetch_value(col) } != restored_id
-            columns.zip(restored_id).each do |col, val|
+          primary_key = self.class.primary_key_definition
+          if primary_key.present? && primary_key.map_value { |col| @attributes.fetch_value(col) } != restore_state[:id]
+            primary_key.where_hash(restore_state[:id]).each do |col, val|
               @attributes.write_from_user(col, val)
             end
           end

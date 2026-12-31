@@ -1542,6 +1542,28 @@ class TransactionTest < ActiveRecord::TestCase
     assert_nil movie.movieid
   end
 
+  def test_restore_time_primary_key_after_rollback
+    connection = ActiveRecord::Base.lease_connection
+    main_ractor_connection(connection).create_table(:transaction_with_time_primary_keys, force: true, id: false) do |t|
+      t.datetime :recorded_at, primary_key: true
+    end
+
+    klass = Class.new(ActiveRecord::Base) do
+      self.table_name = "transaction_with_time_primary_keys"
+    end
+    recorded_at = Time.utc(2026, 1, 2, 3, 4, 5)
+    record = klass.new(recorded_at: recorded_at)
+
+    klass.transaction do
+      record.save!
+      raise ActiveRecord::Rollback
+    end
+
+    assert_equal recorded_at, record.id
+  ensure
+    connection.drop_table "transaction_with_time_primary_keys", if_exists: true
+  end
+
   def test_assign_id_after_rollback
     topic = Topic.create!
 
@@ -1874,7 +1896,7 @@ class TransactionTest < ActiveRecord::TestCase
   def test_transaction_rollback_with_primarykeyless_tables
     connection = ActiveRecord::Base.lease_connection
     main_ractor_connection(connection).create_table(:transaction_without_primary_keys, force: true, id: false) do |t|
-      t.integer :thing_id
+      t.integer :id
     end
 
     klass = Class.new(ActiveRecord::Base) do
@@ -1885,6 +1907,7 @@ class TransactionTest < ActiveRecord::TestCase
     assert_no_difference(-> { klass.count }) do
       ActiveRecord::Base.transaction do
         klass.create!
+        klass.create!(id: 1)
         raise ActiveRecord::Rollback
       end
     end
