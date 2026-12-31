@@ -340,6 +340,15 @@ class ArgumentSerializationTest < ActiveSupport::TestCase
     assert_equal [{ keyword: 2 }, nil], job.instance_exec(*ActiveJob::Arguments.deserialize(job.serialize["arguments"]), &key)
   end
 
+  test "serializes a Hash flagged by ruby2_keywords as keyword arguments" do
+    force_skip "Ruby no longer passes a flagged Hash as keywords" unless Hash.respond_to?(:ruby2_keywords_hash) && Hash.ruby2_keywords_hash?(Hash.ruby2_keywords_hash({}))
+    receive = ->(positional, keyword: nil) { [positional, keyword] }
+
+    serialized = ActiveJob::Arguments.serialize([1, Hash.ruby2_keywords_hash({ keyword: 2 })])
+    assert_equal [1, { "keyword" => 2, "_aj_ruby2_keywords" => ["keyword"] }], serialized
+    assert_equal [1, 2], receive.call(*ActiveJob::Arguments.deserialize(serialized))
+  end
+
   test "raises a friendly SerializationError for records without ids" do
     err = assert_raises ActiveJob::SerializationError do
       ActiveJob::Arguments.serialize [Person.new(nil)]

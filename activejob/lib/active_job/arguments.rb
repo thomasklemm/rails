@@ -59,6 +59,10 @@ module ActiveJob
         def self.[](...)
           Hash.ruby2_keywords_hash(super)
         end
+
+        def self.===(object)
+          super || (Hash === object && Hash.ruby2_keywords_hash?(object))
+        end
       end
 
       # `Array#extract_options!` takes it from the end of the arguments, as it
@@ -104,7 +108,7 @@ module ActiveJob
         symbol_keys.select! { |k| k.is_a?(Symbol) }
         symbol_keys.map!(&:name)
 
-        aj_hash_key = if argument.is_a?(KeywordArguments)
+        aj_hash_key = if KeywordArguments === argument
           KEYWORD_ARGUMENTS_KEY
         else
           SYMBOL_KEYS_KEY
