@@ -72,6 +72,37 @@ class HotCompatibilityTest < ActiveRecord::TestCase
     assert_equal "changed", record.bar
   end
 
+  test "dup a record loaded before the columns changed and reset_column_information" do
+    @klass.create!(foo: "foo", bar: "bar")
+    record = @klass.first
+
+    @klass.lease_connection.remove_column :hot_compatibilities, :foo
+    @klass.lease_connection.add_column :hot_compatibilities, :baz, :string
+    @klass.reset_column_information
+
+    duped = record.dup
+    assert_equal "bar", duped.bar
+    assert_nil duped.baz
+
+    duped.baz = "baz"
+    duped.save!
+    duped.reload
+    assert_equal "bar", duped.bar
+    assert_equal "baz", duped.baz
+  end
+
+  test "dup a record that selected a column while it was ignored" do
+    @klass.create!(foo: "foo", bar: "bar")
+    @klass.first
+    @klass.ignored_columns = ["foo"]
+    record = @klass.find_by_sql("SELECT * FROM hot_compatibilities").first
+    @klass.ignored_columns = []
+
+    duped = record.dup
+    assert_equal "foo", duped.foo
+    assert_equal "bar", duped.bar
+  end
+
   test "read a record loaded before add_column and reset_column_information" do
     @klass.create!(foo: "foo", bar: "bar")
     record = @klass.first

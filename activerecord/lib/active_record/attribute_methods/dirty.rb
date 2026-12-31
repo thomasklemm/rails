@@ -221,10 +221,21 @@ module ActiveRecord
         # The duplicate has to insert every value the row had, also when the
         # record was destroyed. A new record already tracks what it has to insert.
         unless other.new_record?
+          builder = self.class.attributes_builder
+          values = attrs
+          layout = values.indexes
+          layout = layout.indexes if layout.is_a?(ActiveModel::IndexedRow::ExtendedIndexes)
+
+          # The model can have attributes that were added since the record was loaded.
+          unless layout.equal?(builder.indexes) || builder.indexes.each_key.all? { |name| layout.key?(name) }
+            self.class.define_attribute_methods
+            attrs = builder.relayout_attributes(values)
+          end
+
           # Mutate the copied attributes rather than calling `map` on the
           # defaults, to keep the "LazyIndexedAttributeSet" type.
           self.class._default_attributes.values.each do |attr|
-            attrs[attr.name] = attr.with_value_from_user(attrs.fetch_value(attr.name))
+            attrs[attr.name] = attr.with_value_from_user(values.fetch_value(attr.name))
           end
         end
 
