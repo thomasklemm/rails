@@ -535,9 +535,27 @@ module ActiveRecord
           nil
         end
 
+        def columns(table_name) # :nodoc:
+          return super if table_name.is_a?(Array)
+
+          table_name = table_name.to_s
+          definitions = column_definitions(table_name)
+          definitions.each_with_index.map { |field, slot| new_column_from_field(table_name, field, definitions, slot) }
+        end
+
         def primary_keys(table_name) # :nodoc:
-          result = fetch_primary_keys(Array(table_name).map(&:to_s))
-          table_name.is_a?(Array) ? result : result[table_name.to_s]
+          return fetch_primary_keys(table_name.map(&:to_s)) if table_name.is_a?(Array)
+
+          query_values(<<~SQL)
+            SELECT a.attname
+            FROM pg_constraint c
+            JOIN pg_attribute a
+              ON a.attrelid = c.conrelid
+              AND a.attnum = ANY(c.conkey)
+            WHERE c.conrelid = to_regclass(#{quote(quote_table_name(table_name.to_s))})
+              AND c.contype = 'p'
+            ORDER BY array_position(c.conkey, a.attnum)
+          SQL
         end
 
         # Renames a table.

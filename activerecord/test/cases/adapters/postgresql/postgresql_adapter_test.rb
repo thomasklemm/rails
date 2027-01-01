@@ -3,6 +3,7 @@
 require "cases/helper"
 require "support/ddl_helper"
 require "support/connection_helper"
+require "support/schema_dumping_helper"
 
 require "active_support/error_reporter/test_helper"
 require "json"
@@ -13,6 +14,7 @@ module ActiveRecord
       self.use_transactional_tests = false
       include DdlHelper
       include ConnectionHelper
+      include SchemaDumpingHelper
 
       # Force known GUC defaults at connect time so query-count
       # assertions are deterministic regardless of server configuration.
@@ -610,6 +612,52 @@ module ActiveRecord
       def test_primary_key_returns_nil_for_no_pk
         with_example_table "id integer" do
           assert_nil @connection.primary_key("ex")
+        end
+      end
+
+      def test_columns_and_primary_key_of_a_temporary_table
+        @connection.create_table(:temporary_ex, primary_key: :code, temporary: true) { |t| t.string :name, index: true }
+
+        ["temporary_ex", "pg_temp.temporary_ex"].each do |name|
+          assert_equal "code", @connection.primary_key(name)
+          assert_equal %w[ code name ], @connection.columns(name).map(&:name)
+        end
+      ensure
+        @connection.drop_table(:temporary_ex, if_exists: true)
+      end
+
+      def test_columns_and_primary_key_of_a_temporary_table_that_hides_a_permanent_one
+        with_example_table do
+          with_temporary_table_hiding_example_table do
+            assert_equal "code", @connection.primary_key("ex")
+            assert_equal %w[ code name ], @connection.columns("ex").map(&:name)
+
+            assert_equal "id", @connection.primary_key("public.ex")
+            assert_equal %w[ id number data ], @connection.columns("public.ex").map(&:name)
+          end
+        end
+      end
+
+      def test_schema_dump_describes_a_permanent_table_hidden_by_a_temporary_one
+        with_example_table do
+          expected = dump_table_schema("ex")
+
+          with_temporary_table_hiding_example_table do
+            assert_equal expected, dump_table_schema("ex")
+          end
+        end
+      end
+
+      def test_schema_cache_dump_describes_a_permanent_table_hidden_by_a_temporary_one
+        with_example_table do
+          with_temporary_table_hiding_example_table do
+            cache = BoundSchemaReflection.new(SchemaReflection.new(nil), @connection.pool)
+            Tempfile.create(["schema_cache", ".yml"]) { |file| cache.dump_to(file.path) }
+
+            assert_equal "id", cache.primary_keys("ex")
+            assert_equal %w[ id number data ], cache.columns("ex").map(&:name)
+            assert_empty cache.indexes("ex")
+          end
         end
       end
 
@@ -1909,6 +1957,13 @@ module ActiveRecord
 
         def with_example_table(definition = "id serial primary key, number integer, data character varying(255)", &block)
           super(@connection, "ex", definition, &block)
+        end
+
+        def with_temporary_table_hiding_example_table
+          @connection.create_table(:ex, primary_key: :code, temporary: true) { |t| t.string :name, index: true }
+          yield
+        ensure
+          @connection.execute("DROP TABLE IF EXISTS pg_temp.ex")
         end
 
         # Yields a freshly built PostgreSQLAdapter and disconnects it when the
