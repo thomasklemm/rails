@@ -122,6 +122,10 @@ module ActiveRecord
   # Conversation.where("status <> ?", Conversation.statuses[:archived])
   # ```
   #
+  # If `config.active_record.enum_array_uses_column_type` is enabled,
+  # `Conversation.statuses` loads the schema for an enum declared with an array,
+  # so calling it in the class body can require the database and the table.
+  #
   # You can use the `:prefix` or `:suffix` options when you need to define
   # multiple enums with same values. If the passed value is `true`, the methods
   # are prefixed/suffixed with the name of the enum. It is also possible to
@@ -274,9 +278,8 @@ module ActiveRecord
     # Conversation.defined_enums # => { "status" => { "active" => 0, "archived" => 1 } }
     # ```
     #
-    # The mapping of an enum declared with an Array on a column whose values
-    # are stored as names depends on the column type, so this method loads
-    # the schema of the model when it has one.
+    # If `config.active_record.enum_array_uses_column_type` is enabled, this
+    # method loads the schema when an enum of the model is declared with an array.
     #
     #: () -> Hash[String, ActiveSupport::HashWithIndifferentAccess]
     def defined_enums

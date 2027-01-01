@@ -223,7 +223,8 @@ Book.create!(cover: :soft)
 ```
 
 Before, these enums stored "0", "1", ... and read them back as `nil`.
-Integer columns and enums declared with a Hash are not affected.
+The values stored on integer columns and by enums declared with a Hash don't
+change.
 
 The option applies to all enums at once, and a deprecation warning names each
 one it changes. A Hash pins one enum to either behavior whatever the option is,
@@ -248,6 +249,25 @@ enum :cover, { hard: "hard", soft: "soft" }
 
 Once no warning is left, enable the option, and the enums storing names can go
 back to `enum :cover, [:hard, :soft]`.
+
+### Reading the mapping of an enum declared with an Array loads the schema
+
+With `config.active_record.enum_array_uses_column_type`, `Book.covers` and
+`Book.defined_enums` load the schema to read the column type, even if it is an
+integer. Calling them in a class body can therefore keep the application from
+booting when the database is unavailable or the table doesn't exist yet. If a
+validation only needs the names, use the same array of strings for both:
+
+```ruby
+# Before
+enum :cover, [:hard, :soft]
+validates :cover, inclusion: { in: covers.keys }
+
+# After
+COVERS = %w[hard soft].freeze
+enum :cover, COVERS
+validates :cover, inclusion: { in: COVERS }
+```
 
 ### `default_url_options` is frozen by default
 
