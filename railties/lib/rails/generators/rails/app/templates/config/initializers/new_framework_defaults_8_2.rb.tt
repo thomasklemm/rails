@@ -130,6 +130,9 @@
 #
 #   Book.create!(cover: :soft) # => INSERT INTO "books" ("cover") VALUES ('soft')
 #
+# This changes the mapping for all enums declared with an Array, even on integer
+# columns. Use `Book.covers.to_hash` where a Hash is required.
+#
 # When false, they store the positions ('0', '1', ...), which is deprecated.
 #++
 # Rails.application.config.active_record.enum_array_uses_column_type = true

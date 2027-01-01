@@ -107,15 +107,20 @@ module ActiveRecord
   # remove unused values, the explicit hash syntax should be used.
   #
   # In rare circumstances you might need to access the mapping directly.
-  # The mappings are exposed through a class method with the pluralized attribute
-  # name, which return the mapping in an ActiveSupport::HashWithIndifferentAccess :
+  # The class method with the pluralized attribute name accepts both string
+  # and symbol keys:
   #
   # ```
   # Conversation.statuses[:active]    # => 0
   # Conversation.statuses["archived"] # => 1
   # ```
   #
-  # Use that class method when you need to know the ordinal value of an enum.
+  # With `config.active_record.enum_array_uses_column_type`, an enum declared
+  # with an Array returns a frozen mapping instead of an ActiveSupport::HashWithIndifferentAccess.
+  # `Conversation.statuses.keys` needs no database. Reading a value or calling
+  # `Conversation.statuses.to_hash` to get a Hash loads the schema if necessary.
+  #
+  # Use that class method when you need to know the stored value of an enum.
   # For example, you can use that when manually building SQL strings:
   #
   # ```
@@ -274,11 +279,10 @@ module ActiveRecord
     # Conversation.defined_enums # => { "status" => { "active" => 0, "archived" => 1 } }
     # ```
     #
-    # The mapping of an enum declared with an Array on a column whose values
-    # are stored as names depends on the column type, so this method loads
-    # the schema of the model when it has one.
+    # When the values depend on the column type, reading the keys doesn't
+    # load the schema, but reading a value does.
     #
-    #: () -> Hash[String, ActiveSupport::HashWithIndifferentAccess]
+    #: () -> Hash[String, ActiveSupport::HashWithIndifferentAccess | ColumnTypeMapping::View]
     def defined_enums
       _enum_mappings.to_h { |name, mapping| [name, mapping.for_model(self, name)] }
     end
@@ -441,13 +445,61 @@ module ActiveRecord
       ColumnTypeMapping = Data.define(:positions, :names) do # :nodoc:
         def labels = names.keys
         def for_type(subtype) = STRING_COLUMN_TYPES.include?(subtype.type) ? names : positions
-        def for_model(model, name) = model.enum_stores_names?(name) ? names : positions
+        def for_model(model, name) = ColumnTypeMapping::View.new(model, name, self)
         def deprecated_on?(subtype) = false
 
         def method_key(name, label, value) = "#{name}\0#{value.inspect}\0#{label}"
         def predicate_source(label, value) = "value = attribute.type.value_for_enum_predicate(attribute);value == #{value.inspect} || value == #{label.dump}"
         def stored_value_source(name, label, value) = "self.class.enum_stores_names?(#{name.dump}) ? #{label.dump} : #{value.inspect}"
         def stored_value(model, name, label, value) = model.enum_stores_names?(name) ? label : value
+      end
+
+      class ColumnTypeMapping::View # :nodoc:
+        def initialize(model, name, definition)
+          @model = model
+          @name = name
+          @definition = definition
+          @labels = definition.names
+          freeze
+        end
+
+        delegate :keys, :key?, :include?, :member?, :has_key?, :length, :size, :empty?, to: :@labels
+        delegate :[], :fetch, :==, :eql?, :hash, :inspect, :to_s, :to_json, :to_query, :to_param, :dup, :clone, to: :to_hash
+
+        def each_key(&block)
+          return enum_for(:each_key) { size } unless block
+
+          @labels.each_key(&block)
+          self
+        end
+
+        def to_hash
+          @snapshot || @definition.for_type(@model.type_for_attribute(@name))
+        end
+
+        def encode_with(coder)
+          coder.represent_object(nil, to_hash)
+        end
+
+        def marshal_dump = to_hash
+
+        def marshal_load(values)
+          @labels = @snapshot = values.freeze
+          freeze
+        end
+
+        private
+          def respond_to_missing?(method, include_private = false)
+            @labels.respond_to?(method) || super
+          end
+
+          def method_missing(method, ...)
+            if @labels.respond_to?(method)
+              to_hash.public_send(method, ...)
+            else
+              super
+            end
+          end
       end
 
       class EnumMethods < Module # :nodoc:
@@ -549,6 +601,8 @@ module ActiveRecord
       end
 
       def assert_valid_enum_definition_values(values)
+        values = values.to_hash if ColumnTypeMapping::View === values
+
         case values
         when Hash
           if values.empty?

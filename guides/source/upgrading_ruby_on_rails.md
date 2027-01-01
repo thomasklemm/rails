@@ -223,12 +223,27 @@ Book.create!(cover: :soft)
 ```
 
 Before, these enums stored "0", "1", ... and read them back as `nil`.
-Integer columns and enums declared with a Hash are not affected.
+Integer columns still store positions. Enums declared with a Hash are not affected.
+
+With this option, `Book.covers` and `Book.defined_enums["cover"]` return a
+frozen mapping for any enum declared with an Array, even on integer columns.
+`Book.covers.keys` works without the database. `Book.covers[:soft]` reads the
+current column type, even if you saved the mapping before the schema loaded.
+
+The mapping isn't a Hash. Use `Book.covers.to_hash` for a snapshot with
+indifferent access before passing it to code that expects a Hash. For example,
+`case ... when Hash` won't match the mapping, and `deep_merge` will replace
+a nested Hash with the mapping instead of merging the two.
+
+Pass the snapshot to Active Job, MessagePack and tag helpers such as
+`tag.div(data: Book.covers.to_hash)`. Take a snapshot before using the
+mapping as a Hash key or caching it across code reloads: the mapping
+retains the model class and its values can change with the schema.
 
 The option applies to all enums at once, and a deprecation warning names each
-one it changes. A Hash pins one enum to either behavior whatever the option is,
-so the enums can be moved one at a time. For each of them, either keep the
-positions:
+one that changes storage. A Hash pins one enum to either behavior whatever
+the option is, so the enums can be moved one at a time. For each of them,
+either keep the positions:
 
 ```ruby
 enum :cover, { hard: 0, soft: 1 }

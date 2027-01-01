@@ -4,6 +4,10 @@ module ActiveRecord
   module Sanitization
     extend ActiveSupport::Concern
 
+    def self.named_bind_variables?(statement, value) # :nodoc:
+      (value.is_a?(Hash) || Enum::ColumnTypeMapping::View === value) && /:\w+/.match?(statement)
+    end
+
     module ClassMethods
       # Accepts an array of SQL conditions and sanitizes them into a valid
       # SQL fragment for a WHERE clause.
@@ -191,7 +195,7 @@ module ActiveRecord
       #: (Array[top]) -> String
       def sanitize_sql_array(ary)
         statement, *values = ary
-        if values.first.is_a?(Hash) && /:\w+/.match?(statement)
+        if Sanitization.named_bind_variables?(statement, values.first)
           with_connection do |c|
             replace_named_bind_variables(c, statement, values.first)
           end
@@ -209,7 +213,7 @@ module ActiveRecord
       end
 
       def bound_sql_literal_for(statement, values) # :nodoc:
-        if values.first.is_a?(Hash) && /:\w+/.match?(statement)
+        if Sanitization.named_bind_variables?(statement, values.first)
           bound_values = values.first.transform_values { bind_value_for_sql_literal(_1) }
           Arel::Nodes::BoundSqlLiteral.new(statement, nil, bound_values)
         elsif statement.include?("?")

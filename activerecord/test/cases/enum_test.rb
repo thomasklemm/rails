@@ -439,6 +439,53 @@ class EnumTest < ActiveRecord::TestCase
     assert_equal({ "hard" => "hard", "soft" => "soft" }, klass.covers)
   end
 
+  test "array enum keys are available without a table" do
+    parent = Class.new(ActiveRecord::Base) do
+      self.abstract_class = true
+      enum :cover, [:hard, :soft]
+      validates :cover, inclusion: { in: covers.keys }
+    end
+
+    assert_equal %w[hard soft], parent.defined_enums.fetch("cover").keys
+    child = Class.new(parent) { self.table_name = "books" }
+    assert_predicate child.new(cover: :soft), :valid?
+    assert_not_predicate child.new(cover: nil), :valid?
+  end
+
+  test "a saved array enum mapping uses the current column type" do
+    klass = Class.new(ActiveRecord::Base) do
+      self.table_name = "accounts"
+      enum :status, [:proposed, :written]
+    end
+
+    statuses = klass.statuses
+    assert_predicate statuses, :frozen?
+    assert_not_predicate klass, :schema_loaded?
+    assert_same statuses, statuses.each_key { }
+    assert_equal "written", statuses[:written]
+
+    snapshot = Marshal.dump(statuses)
+    klass.table_name = "books"
+    assert_equal 1, statuses.fetch("written")
+    assert_equal({ "proposed" => 0, "written" => 1 }, { **statuses })
+    assert_equal "written", Marshal.load(snapshot)[:written]
+  end
+
+  test "an array enum mapping supplies named SQL binds" do
+    assert_includes Book.where("status = :published", Book.statuses), @book
+    assert_includes Book.find_by_sql(["SELECT * FROM books WHERE status = :published", Book.statuses]), @book
+  end
+
+  test "an array enum mapping can be used as a hash declaration" do
+    klass = Class.new(ActiveRecord::Base) do
+      self.table_name = "books"
+      enum :status, Book.statuses
+    end
+
+    assert_kind_of ActiveSupport::HashWithIndifferentAccess, klass.statuses
+    assert_equal 1, klass.statuses[:written]
+  end
+
   test "enum with hash arguments returns its mapping without loading the schema" do
     klass = Class.new(ActiveRecord::Base) do
       self.table_name = "books"
@@ -1489,6 +1536,13 @@ class EnumTest < ActiveRecord::TestCase
     class RactorTest < ActiveRecord::TestCase
       include ActiveSupport::Testing::RactorsAssertions
       include ActiveSupport::Testing::Isolation
+
+      test "a saved mapping can be read in another Ractor" do
+        statuses = Book.statuses
+        assert_ractor_shareable statuses
+        Book.load_schema
+        assert_equal 1, on_ractor(statuses) { |mapping| mapping[:written] }
+      end
 
       test "predicate methods in a Ractor" do
         book = Book.new(status: :written, cover: :soft)

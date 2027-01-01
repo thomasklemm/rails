@@ -1,3 +1,11 @@
+*   Allow reading the keys of an array enum without loading the schema.
+
+    With `enum_array_uses_column_type`, `Book.covers` now returns a frozen
+    mapping so `validates :cover, inclusion: { in: covers.keys }` works
+    without the table. Use `Book.covers.to_hash` where a Hash is required.
+
+    *Thomas Klemm*
+
 *   Fix `eager_load` and `joins` of a nested `has_many :through` with a
     `source_type:` ignoring the scope of the source association.
 

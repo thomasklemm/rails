@@ -1859,6 +1859,10 @@ Book.create!(cover: :soft)
 When `false`, a deprecation warning is shown for each such enum. Existing rows
 store the positions, so update them before enabling it.
 
+When `true`, `Book.covers` returns a frozen mapping instead of a Hash for
+any enum declared with an Array, including on integer columns. Use
+`Book.covers.to_hash` where a Hash is required.
+
 The default value depends on the `config.load_defaults` target version:
 
 | Starting with version | The default value is |
