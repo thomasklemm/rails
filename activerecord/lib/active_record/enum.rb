@@ -122,6 +122,14 @@ module ActiveRecord
   # Conversation.where("status <> ?", Conversation.statuses[:archived])
   # ```
   #
+  # If `config.active_record.enum_array_uses_column_type` is enabled, this method
+  # loads the schema for an enum declared with an array. To use the mapping in the
+  # class body without needing the database there, read it in a lambda:
+  #
+  # ```
+  # validates :status, inclusion: { in: -> { statuses.keys } }
+  # ```
+  #
   # You can use the `:prefix` or `:suffix` options when you need to define
   # multiple enums with same values. If the passed value is `true`, the methods
   # are prefixed/suffixed with the name of the enum. It is also possible to

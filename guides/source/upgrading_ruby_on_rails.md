@@ -249,6 +249,19 @@ enum :cover, { hard: "hard", soft: "soft" }
 Once no warning is left, enable the option, and the enums storing names can go
 back to `enum :cover, [:hard, :soft]`.
 
+With the option enabled, `Book.covers` and `Book.defined_enums` look up the
+column type of enums declared with an Array, on integer columns too. Calling
+them in a class body therefore raises if the database is unavailable or the
+table doesn't exist yet. Use a lambda to read the mapping later:
+
+```ruby
+# Before
+validates :cover, inclusion: { in: covers.keys }
+
+# After
+validates :cover, inclusion: { in: -> { covers.keys } }
+```
+
 ### `default_url_options` is frozen by default
 
 `default_url_options` is now a frozen empty Hash in integration tests and any
