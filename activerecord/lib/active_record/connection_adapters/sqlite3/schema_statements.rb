@@ -69,79 +69,68 @@ module ActiveRecord
         end
 
         private
-          # sqlite_master lists the permanent objects in the database and
-          # sqlite_temp_master the temporary ones.
-          MASTER_CTE = <<~SQL
-            WITH master AS (
-              SELECT name, type, sql FROM sqlite_master
-              WHERE type NOT IN ('table', 'view')
-                OR name NOT IN (SELECT name FROM sqlite_temp_master WHERE type IN ('table', 'view'))
-              UNION ALL
-              SELECT name, type, sql FROM sqlite_temp_master
-            )
-          SQL
+          def read_tables(tables)
+            return {} if tables.empty?
 
-          def by_stored_name(tables)
-            found = yield tables
-            missing = tables - found.keys
-            return found if missing.empty?
+            rows = yield(resolved_tables(tables, ["temp", "main"])).group_by { |row| row["table_name"] }
+            elsewhere = tables.reject { |table| rows[table]&.first&.fetch("database") }
 
-            catalog = query_all(<<~SQL).index_by { |row| row["name"].downcase(:ascii) }
-              SELECT name, 0 AS temporary FROM sqlite_master WHERE type IN ('table', 'view')
-              UNION ALL
-              SELECT name, 1 FROM sqlite_temp_master WHERE type IN ('table', 'view')
-              ORDER BY temporary
+            if elsewhere.any?
+              databases = query_rows("PRAGMA database_list").map(&:second)
+              rows.merge!(yield(resolved_tables(elsewhere, databases)).group_by { |row| row["table_name"] })
+            end
+
+            rows
+          end
+
+          def resolved_tables(tables, databases)
+            masters = databases.map.with_index do |database, position|
+              "SELECT #{position} AS position, #{quote(database)} AS database, name, type, sql FROM #{quote_column_name(database)}.sqlite_master"
+            end
+
+            <<~SQL
+              WITH master AS (#{masters.join(" UNION ALL ")}),
+              names (table_name) AS (VALUES #{tables.map { |table| "(#{quote(table)})" }.join(", ")}),
+              tables AS (
+                SELECT n.table_name, m.database, m.type, m.sql, min(m.position)
+                FROM names n
+                LEFT JOIN master m ON m.name = n.table_name COLLATE NOCASE AND m.type IN ('table', 'view')
+                  AND (m.name = n.table_name OR m.name IN (SELECT name FROM pragma_table_list(n.table_name)))
+                GROUP BY n.table_name
+              )
             SQL
-            stored = missing.index_with { |table| catalog[table.downcase(:ascii)]&.fetch("name") }.compact
-            stored.reject! { |table, name| table == name }
-            return found if stored.empty?
+          end
 
-            again = yield stored.values.uniq
-            stored.each { |table, name| found[table] = again[name] if again.key?(name) }
-            found
+          def database_for(table_name)
+            databases = query_values("PRAGMA table_list(#{quote(table_name.to_s)})")
+            databases.include?("temp") ? "temp" : databases.first
+          end
+
+          def attached_database_for(table_name)
+            database = database_for(table_name)
+            database unless ["temp", "main"].include?(database)
           end
 
           def fetch_indexes(tables)
-            return {} if tables.empty?
-
-            rows = by_stored_name(tables) do |names|
-              query_all(<<~SQL).group_by { |row| row["table_name"] }
-                #{MASTER_CTE}
-                SELECT m.name AS table_name, i.name, i."unique"
-                FROM master m
-                LEFT JOIN pragma_index_list(m.name) i ON i.name NOT GLOB 'sqlite_*'
-                WHERE m.type IN ('table', 'view')
-                  AND m.name IN (#{quoted_table_names(names)})
+            rows = read_tables(tables) do |resolved_tables|
+              query_all(<<~SQL)
+                #{resolved_tables}
+                SELECT t.table_name, t.database, i.name, i."unique", m.sql, c.name AS column_name
+                FROM tables t
+                LEFT JOIN pragma_index_list(t.table_name) i ON i.name NOT GLOB 'sqlite_*'
+                LEFT JOIN master m ON m.database = t.database AND m.type = 'index' AND m.name = i.name
+                LEFT JOIN pragma_index_info(i.name, t.database) c
+                ORDER BY t.table_name, i.seq, c.seqno
               SQL
             end
-            rows.transform_values! { |group| group.select { |row| row["name"] } }
-
-            details = index_details(rows.each_value.flat_map { |group| group.map { |row| row["name"] } })
 
             tables.index_with do |table_name|
-              rows.fetch(table_name, []).map do |row|
-                index_sql, columns = details[row["name"]] || [nil, []]
+              indexes = rows.fetch(table_name, []).select { |row| row["name"] }.group_by { |row| row["name"] }
 
-                build_index(table_name, row, index_sql, columns)
+              indexes.each_value.map do |group|
+                build_index(table_name, group.first, group.first["sql"], group.map { |row| row["column_name"] })
               end
             end
-          end
-
-          # The statement an index was created with says whether it is partial and how
-          # its columns are ordered, and repeats once per column of the index.
-          def index_details(names)
-            return {} if names.empty?
-
-            query_all(<<~SQL).group_by { |row| row["index_name"] }
-              #{MASTER_CTE}
-              SELECT m.name AS index_name, m.sql, i.name
-              FROM master m
-              JOIN pragma_index_info(m.name) i
-              WHERE m.type = 'index'
-                AND m.name IN (#{names.map { |name| quote(name) }.join(", ")})
-              ORDER BY m.name, i.seqno
-            SQL
-              .transform_values { |group| [group.first["sql"], group.map { |row| row["name"] }] }
           end
 
           def build_index(table_name, row, index_sql, columns)

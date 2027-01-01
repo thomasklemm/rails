@@ -392,8 +392,9 @@ module ActiveRecord
         return if options[:if_exists] && !index_exists?(table_name, column_name, **options)
 
         index_name = index_name_for_remove(table_name, column_name, options)
+        database = database_for(table_name)
 
-        exec_query "DROP INDEX #{quote_column_name(index_name)}"
+        exec_query "DROP INDEX #{"#{quote_column_name(database)}." if database}#{quote_column_name(index_name)}"
       end
 
       VIRTUAL_TABLE_REGEX = /USING\s+(\w+)\s*\((.*)\)/i
@@ -441,8 +442,9 @@ module ActiveRecord
         validate_table_length!(new_name) unless options[:_uses_legacy_table_name]
         schema_cache.clear_data_source_cache!(table_name.to_s)
         schema_cache.clear_data_source_cache!(new_name.to_s)
+        attached = attached_database_for(table_name)
         exec_query "ALTER TABLE #{quote_table_name(table_name)} RENAME TO #{quote_table_name(new_name)}"
-        rename_table_indexes(table_name, new_name, **options)
+        rename_table_indexes(table_name, new_name, **options) unless attached
       end
 
       def add_column(table_name, column_name, type, **options) # :nodoc:
@@ -503,7 +505,7 @@ module ActiveRecord
         at = build_alter_table_definition(table_name)
         at.rename_column(column.name, new_column_name)
         execute_alter_table(at)
-        rename_column_indexes(table_name, column.name, new_column_name)
+        rename_column_indexes(table_name, column.name, new_column_name) unless attached_database_for(table_name)
       end
 
       def add_timestamps(table_name, **options)
@@ -596,26 +598,23 @@ module ActiveRecord
         end
 
         def fetch_foreign_keys(tables)
-          return {} if tables.empty?
-
           structures = table_structures(tables)
-          stored = tables.index_with { |table| structures.dig(table, 2) || table }
 
           # SQLite returns 1 row for each column of composite foreign keys.
-          fk_infos = query_all(<<~SQL).group_by { |row| row["table_name"] }
-            #{MASTER_CTE}
-            SELECT m.name AS table_name, fk.id, fk.seq, fk."table", fk."from", fk."to", fk.on_update, fk.on_delete
-            FROM master m
-            JOIN pragma_foreign_key_list(m.name) fk
-            WHERE m.type = 'table'
-              AND m.name IN (#{quoted_table_names(stored.values.uniq)})
-          SQL
+          fk_infos = read_tables(tables) do |resolved_tables|
+            query_all(<<~SQL)
+              #{resolved_tables}
+              SELECT t.table_name, t.database, fk.id, fk.seq, fk."table", fk."from", fk."to", fk.on_update, fk.on_delete
+              FROM tables t
+              LEFT JOIN pragma_foreign_key_list(t.table_name) fk
+            SQL
+          end
 
           tables.index_with do |table_name|
             create_table_sql, structure = structures[table_name] || [nil, []]
             column_strings = split_table_structure_sql(create_table_sql, structure.map { |column| column["name"] })
 
-            build_foreign_keys(table_name, fk_infos.fetch(stored[table_name], []), column_strings)
+            build_foreign_keys(table_name, fk_infos.fetch(table_name, []).select { |row| row["id"] }, column_strings)
           end
         end
 
@@ -718,6 +717,10 @@ module ActiveRecord
           foreign_keys = foreign_keys(table_name),
           check_constraints = check_constraints(table_name)
         )
+          if database = attached_database_for(table_name)
+            raise ActiveRecord::StatementInvalid.new("Could not rebuild table '#{table_name}' because it is in the attached database '#{database}'", connection_pool: @pool)
+          end
+
           altered_table_name = "a#{table_name}"
 
           caller = lambda do |definition|
@@ -975,25 +978,21 @@ module ActiveRecord
         # per column, so it is read from the first row. A view has a statement too,
         # but it describes the query rather than any columns.
         def table_structures(tables)
-          return {} if tables.empty?
-
           fields = ["name", "type", "notnull", "dflt_value", "pk"]
           fields << "hidden" if supports_virtual_columns?
 
-          by_stored_name(tables) do |names|
-            query_all(<<~SQL).group_by { |row| row["table_name"] }
-              #{MASTER_CTE}
-              SELECT m.name AS table_name, CASE WHEN m.type = 'table' THEN m.sql END AS create_table_sql,
-                     #{fields.map { |field| "t.#{quote_column_name(field)}" }.join(", ")}
-              FROM master m
-              JOIN pragma_#{table_info_pragma}(m.name) t
-              WHERE m.type IN ('table', 'view')
-                AND m.name IN (#{quoted_table_names(names)})
-              ORDER BY m.name, t.cid
+          rows = read_tables(tables) do |resolved_tables|
+            query_all(<<~SQL)
+              #{resolved_tables}
+              SELECT t.table_name, t.database, CASE WHEN t.type = 'table' THEN t.sql END AS create_table_sql,
+                     #{fields.map { |field| "c.#{quote_column_name(field)}" }.join(", ")}
+              FROM tables t
+              JOIN pragma_#{table_info_pragma}(t.table_name) c
+              ORDER BY t.table_name, c.cid
             SQL
-              .to_h do |name, group|
-                [name, [group.first["create_table_sql"], group.map { |row| row.except("table_name", "create_table_sql") }, name]]
-              end
+          end
+          rows.transform_values do |group|
+            [group.first["create_table_sql"], group.map { |row| row.except("table_name", "database", "create_table_sql") }]
           end
         end
 

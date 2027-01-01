@@ -540,20 +540,21 @@ module ActiveRecord
 
           tables_query = ["SELECT name FROM pragma_table_list WHERE schema <> 'temp' AND name NOT IN ('sqlite_sequence', 'sqlite_schema') AND type IN ('table','view')", "SCHEMA", []]
           structure_query = [<<~SQL.squish, "SCHEMA", []]
-            WITH master AS (
-              SELECT name, type, sql FROM sqlite_master
-              WHERE type NOT IN ('table', 'view')
-                OR name NOT IN (SELECT name FROM sqlite_temp_master WHERE type IN ('table', 'view'))
-              UNION ALL
-              SELECT name, type, sql FROM sqlite_temp_master
+            WITH master AS (SELECT 0 AS position, 'temp' AS database, name, type, sql FROM "temp".sqlite_master UNION ALL
+              SELECT 1 AS position, 'main' AS database, name, type, sql FROM "main".sqlite_master),
+            names (table_name) AS (VALUES ('ex')),
+            tables AS (
+              SELECT n.table_name, m.database, m.type, m.sql, min(m.position)
+              FROM names n
+              LEFT JOIN master m ON m.name = n.table_name COLLATE NOCASE AND m.type IN ('table', 'view')
+                AND (m.name = n.table_name OR m.name IN (SELECT name FROM pragma_table_list(n.table_name)))
+              GROUP BY n.table_name
             )
-            SELECT m.name AS table_name, CASE WHEN m.type = 'table' THEN m.sql END AS create_table_sql,
-                   t."name", t."type", t."notnull", t."dflt_value", t."pk", t."hidden"
-            FROM master m
-            JOIN pragma_table_xinfo(m.name) t
-            WHERE m.type IN ('table', 'view')
-              AND m.name IN ('ex')
-            ORDER BY m.name, t.cid
+            SELECT t.table_name, t.database, CASE WHEN t.type = 'table' THEN t.sql END AS create_table_sql,
+                   c."name", c."type", c."notnull", c."dflt_value", c."pk", c."hidden"
+            FROM tables t
+            JOIN pragma_table_xinfo(t.table_name) c
+            ORDER BY t.table_name, c.cid
           SQL
           modified_insert_query = [(sql + ' RETURNING "id"'), name, []]
 
@@ -771,18 +772,22 @@ module ActiveRecord
       def test_indexes_logs
         with_example_table do
           index_list_query = [<<~SQL.squish, "SCHEMA", []]
-            WITH master AS (
-              SELECT name, type, sql FROM sqlite_master
-              WHERE type NOT IN ('table', 'view')
-                OR name NOT IN (SELECT name FROM sqlite_temp_master WHERE type IN ('table', 'view'))
-              UNION ALL
-              SELECT name, type, sql FROM sqlite_temp_master
+            WITH master AS (SELECT 0 AS position, 'temp' AS database, name, type, sql FROM "temp".sqlite_master UNION ALL
+              SELECT 1 AS position, 'main' AS database, name, type, sql FROM "main".sqlite_master),
+            names (table_name) AS (VALUES ('ex')),
+            tables AS (
+              SELECT n.table_name, m.database, m.type, m.sql, min(m.position)
+              FROM names n
+              LEFT JOIN master m ON m.name = n.table_name COLLATE NOCASE AND m.type IN ('table', 'view')
+                AND (m.name = n.table_name OR m.name IN (SELECT name FROM pragma_table_list(n.table_name)))
+              GROUP BY n.table_name
             )
-            SELECT m.name AS table_name, i.name, i."unique"
-            FROM master m
-            LEFT JOIN pragma_index_list(m.name) i ON i.name NOT GLOB 'sqlite_*'
-            WHERE m.type IN ('table', 'view')
-              AND m.name IN ('ex')
+            SELECT t.table_name, t.database, i.name, i."unique", m.sql, c.name AS column_name
+            FROM tables t
+            LEFT JOIN pragma_index_list(t.table_name) i ON i.name NOT GLOB 'sqlite_*'
+            LEFT JOIN master m ON m.database = t.database AND m.type = 'index' AND m.name = i.name
+            LEFT JOIN pragma_index_info(i.name, t.database) c
+            ORDER BY t.table_name, i.seq, c.seqno
           SQL
 
           assert_logged [index_list_query] do
@@ -965,6 +970,82 @@ module ActiveRecord
           assert_equal ["temp_check"], @conn.check_constraints("shadowed").map(&:name)
         ensure
           @conn.execute "DROP TABLE IF EXISTS temp.shadowed"
+        end
+      end
+
+      def test_schema_readers_read_a_table_in_an_attached_database
+        attach_database_with_orders
+
+        assert_equal %w[ code name owner_id ], @conn.columns("orders").map(&:name)
+        assert_equal "NOCASE", @conn.columns("orders").second.collation
+        assert_equal "code", @conn.primary_key("orders")
+        assert_equal [["by_lower_name", "lower(name)", nil], ["by_name", %w[ name ], "code > 1"]],
+          @conn.indexes("orders").map { |index| [index.name, index.columns, index.where] }.sort
+        assert_equal [["owner_id", "fk_owner"]], @conn.foreign_keys("orders").map { |fk| [fk.column, fk.name] }
+        assert_equal ["code_check"], @conn.check_constraints("orders").map(&:name)
+      end
+
+      def test_schema_dump_includes_a_table_in_an_attached_database
+        attach_database_with_orders
+        output = StringIO.new
+        @conn.create_schema_dumper({}).dump(output)
+
+        assert_match %r{create_table "orders", primary_key: "code", force: :cascade}, output.string
+        assert_match %r{t.index \["name"\], name: "by_name", unique: true, where: "code > 1"}, output.string
+      end
+
+      def test_altering_a_table_in_an_attached_database_does_not_move_it_to_the_main_one
+        attach_database_with_orders
+
+        assert_raises(ActiveRecord::StatementInvalid, match: /attached database 'archive'/) do
+          @conn.change_column_default "orders", "name", "unknown"
+        end
+        assert_equal ["orders"], @conn.select_values("SELECT name FROM archive.sqlite_master WHERE name = 'orders'")
+        assert_empty @conn.select_values("SELECT name FROM main.sqlite_master WHERE name = 'orders'")
+      end
+
+      def test_renaming_a_column_or_table_in_an_attached_database_keeps_its_index_name
+        attach_database_with_orders
+        @conn.execute "CREATE INDEX archive.index_orders_on_name ON orders (name)"
+        @conn.execute "CREATE INDEX archive.index_orders_on_owner_id ON orders (owner_id)"
+
+        @conn.rename_column "orders", "owner_id", "buyer_id"
+        @conn.rename_table "orders", "purchases"
+
+        indexes = @conn.indexes("purchases").to_h { |index| [index.name, index.columns] }
+        assert_equal({ "index_orders_on_name" => ["name"], "index_orders_on_owner_id" => ["buyer_id"] }, indexes.slice("index_orders_on_name", "index_orders_on_owner_id"))
+      end
+
+      def test_removing_an_index_in_an_attached_database_keeps_one_of_the_same_name_in_the_main_one
+        attach_database_with_orders
+
+        with_example_table do
+          @conn.add_index "ex", "number", name: "by_name"
+          @conn.remove_index "orders", "name"
+
+          assert_equal ["by_name"], @conn.indexes("ex").map(&:name)
+          assert_equal ["by_lower_name"], @conn.indexes("orders").map(&:name)
+        end
+      end
+
+      def test_columns_of_sqlite_master
+        assert_equal %w[ type name tbl_name rootpage sql ], @conn.columns("sqlite_master").map(&:name)
+      end
+
+      def test_indexes_with_the_same_name_on_a_permanent_and_a_temporary_table
+        with_example_table "id integer PRIMARY KEY, number integer" do
+          @conn.execute "CREATE INDEX same_name ON ex (number)"
+          @conn.execute "CREATE TEMP TABLE temporary_ex (name text, other text)"
+          @conn.execute "CREATE INDEX temp.same_name ON temporary_ex (name, other)"
+
+          assert_equal [%w[ number ]], @conn.indexes("ex").map(&:columns)
+          assert_equal [%w[ name other ]], @conn.indexes("temporary_ex").map(&:columns)
+
+          @conn.remove_index "ex", :number
+          assert_empty @conn.indexes("ex")
+          assert_equal [%w[ name other ]], @conn.indexes("temporary_ex").map(&:columns)
+        ensure
+          @conn.execute "DROP TABLE IF EXISTS temporary_ex"
         end
       end
 
@@ -1815,6 +1896,19 @@ module ActiveRecord
           assert_equal logs, subscriber.logged
         ensure
           ActiveSupport::Notifications.unsubscribe(subscription)
+        end
+
+        def attach_database_with_orders
+          @conn.execute "ATTACH ':memory:' AS archive"
+          @conn.execute <<~SQL.squish
+            CREATE TABLE archive.orders (
+              "code" integer PRIMARY KEY AUTOINCREMENT NOT NULL, "name" varchar COLLATE "NOCASE", "owner_id" integer,
+              CONSTRAINT code_check CHECK (code > 0),
+              CONSTRAINT "fk_owner" FOREIGN KEY ("owner_id") REFERENCES "owners" ("id")
+            )
+          SQL
+          @conn.execute "CREATE UNIQUE INDEX archive.by_name ON orders (name) WHERE code > 1"
+          @conn.execute "CREATE INDEX archive.by_lower_name ON orders (lower(name))"
         end
 
         def with_example_table(definition = nil, table_name = "ex", &block)

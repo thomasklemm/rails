@@ -8,11 +8,7 @@ module ActiveRecord
           def read_schema_metadata(tables)
             super
 
-            @table_sqls = @connection.query_all(<<~SQL, "SCHEMA").to_h { |row| [row["name"], row["sql"]] }
-              SELECT name, sql FROM sqlite_master WHERE type = 'table'
-              UNION ALL
-              SELECT name, sql FROM sqlite_temp_master WHERE type = 'table'
-            SQL
+            @table_sqls = @connection.send(:table_structures, tables).transform_values(&:first)
           end
 
           def virtual_tables(stream)
