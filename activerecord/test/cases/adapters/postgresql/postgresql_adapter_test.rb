@@ -613,6 +613,26 @@ module ActiveRecord
         end
       end
 
+      def test_primary_key_of_a_temporary_table
+        @connection.create_table(:temporary_ex, primary_key: :code, temporary: true)
+
+        assert_equal "code", @connection.primary_key("temporary_ex")
+        assert_equal "code", @connection.primary_key("pg_temp.temporary_ex")
+      ensure
+        @connection.drop_table(:temporary_ex, if_exists: true)
+      end
+
+      def test_primary_key_of_a_permanent_table_hidden_by_a_temporary_one
+        with_example_table do
+          @connection.create_table(:ex, primary_key: :code, temporary: true)
+
+          assert_equal "id", @connection.primary_key("ex")
+          assert_equal "code", @connection.primary_key("pg_temp.ex")
+        ensure
+          @connection.execute("DROP TABLE IF EXISTS pg_temp.ex")
+        end
+      end
+
       def test_exec_insert_with_returning_disabled
         connection_without_insert_returning do |connection|
           result = assert_deprecated(ActiveRecord.deprecator) do

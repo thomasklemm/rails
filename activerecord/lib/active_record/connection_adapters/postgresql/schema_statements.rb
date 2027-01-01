@@ -1136,7 +1136,7 @@ module ActiveRecord
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = #{schema}
                   AND c.relname IN (#{quoted_table_names(tables)})
-                ORDER BY c.relname, array_position(current_schemas(false), n.nspname)
+                ORDER BY c.relname, array_position((SELECT current_schemas(false) || current_schemas(true)), n.nspname)
               )
             SQL
           end
@@ -1226,6 +1226,13 @@ module ActiveRecord
 
           def fetch_primary_keys(tables)
             fetch_by_schema(tables) do |schema, group|
+              case extract_schema_qualified_name(group.first).first
+              when nil
+                schema = "ANY (current_schemas(true))"
+              when "pg_temp"
+                schema = "(SELECT nspname FROM pg_namespace WHERE oid = pg_my_temp_schema())"
+              end
+
               by_name = query_all(<<~SQL).group_by { |row| row["table_name"] }
                 #{resolved_tables(schema, group)}
                 SELECT t.relname AS table_name, a.attname AS column_name
