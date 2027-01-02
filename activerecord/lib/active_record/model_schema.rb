@@ -741,15 +741,13 @@ module ActiveRecord
         end
 
         def reload_schema_from_cache(recursive = true)
-          @schema_hooks_loaded = false
           @arel_table = Arel::Table.new(klass: self)
           @predicate_builder = PredicateBuilder.new(TableMetadata.new(self, @arel_table)) unless self == Base
-          @attribute_names = nil
           # The generated readers are compiled with these slots, so they have
           # to last as long as the readers do.
           @attribute_slots = nil unless @attribute_methods_generated
 
-          reload_schema_contexts_from_cache
+          @load_schema_monitor.synchronize { reload_schema_contexts_from_cache }
 
           if recursive
             subclasses.each do |descendant|
@@ -759,10 +757,10 @@ module ActiveRecord
         end
 
         def reload_schema_contexts_from_cache
-          @load_schema_monitor.synchronize do
-            @schema_context = nil
-            @loaded_mapped_table = nil
-          end
+          @schema_hooks_loaded = false
+          @schema_context = nil
+          @loaded_mapped_table = nil
+          @attribute_names = ActiveSupport::Ractors::Cell.new
         end
 
         def schema_loaded?

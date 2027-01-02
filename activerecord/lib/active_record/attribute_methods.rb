@@ -417,7 +417,7 @@ module ActiveRecord
       # ```
       #: () -> Array[String]
       def attribute_names
-        @attribute_names ||= if !abstract_class? && table_exists?
+        @attribute_names.value ||= if !abstract_class? && table_exists?
           attribute_types.keys
         else
           []
@@ -480,7 +480,6 @@ module ActiveRecord
           child_class.initialize_generated_modules
           child_class.class_eval do
             @alias_attributes_mass_generated = false
-            @attribute_names = nil
           end
         end
 

@@ -42,6 +42,54 @@ class SchemaLoadingTest < ActiveRecord::TestCase
     assert_equal 2, klass.load_schema_calls
   end
 
+  def test_reset_while_another_thread_loads_the_model_runs_the_schema_hooks_again
+    klass = define_model
+
+    change_while_loading(klass) { klass.reset_column_information }
+    klass.load_schema
+
+    assert_equal 2, klass.load_schema_calls
+  end
+
+  def test_inheritance_column_change_while_another_thread_loads_the_model
+    klass = define_model
+
+    change_while_loading(klass) { klass.inheritance_column = "title" }
+
+    assert_raises(ActiveRecord::SubclassNotFound) { klass.new(title: "MissingModel") }
+  end
+
+  def test_ignored_columns_change_while_another_thread_loads_the_model
+    klass = define_model
+
+    change_while_loading(klass) { klass.ignored_columns = ["title"] }
+
+    assert_not_includes klass.attribute_names, "title"
+  end
+
+  def test_attribute_names_after_a_schema_hook_declares_an_attribute
+    klass = define_model
+    klass.define_singleton_method(:load_schema!) do
+      super()
+      attribute :extra, :string
+    end
+
+    klass.attribute_names
+
+    assert_includes klass.attribute_names, "extra"
+  end
+
+  def test_copied_class_has_its_own_attribute_names
+    klass = define_model
+
+    [klass.dup, klass.clone].each do |copy|
+      copy.abstract_class = true
+      assert_empty copy.attribute_names
+    end
+
+    assert_includes klass.attribute_names, "title"
+  end
+
   def test_schema_loading_doesnt_query_when_schema_cache_is_loaded
     with_temporary_connection_pool do
       if in_memory_db?
@@ -176,6 +224,18 @@ class SchemaLoadingTest < ActiveRecord::TestCase
   end
 
   private
+    def change_while_loading(klass, &change)
+      thread = nil
+      klass.define_singleton_method(:load_schema!) do
+        thread ||= Thread.new(&change).tap { |t| Thread.pass until t.stop? }
+        super()
+        attribute_names
+      end
+
+      klass.load_schema
+      thread.join
+    end
+
     def define_model
       Class.new(ActiveRecord::Base) do
         include SchemaLoadCounter

@@ -306,6 +306,10 @@ module ActiveRecord
 
         def reload_schema_from_cache(*) # :nodoc:
           @finder_needs_type_condition = nil
+          super
+        end
+
+        def reload_schema_contexts_from_cache # :nodoc:
           if @_new_optimized
             singleton_class.remove_method(:new)
             @_new_optimized = false
@@ -338,6 +342,7 @@ module ActiveRecord
 
         def set_base_class # :nodoc:
           @_new_optimized = false
+          @attribute_names = @attribute_names.dup
           @base_class = if self == Base
             self
           else
