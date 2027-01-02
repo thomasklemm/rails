@@ -649,6 +649,9 @@ module ActiveRecord
         end
 
         ActiveSupport::Ractors.on_main(self) do
+          outermost = !Thread.current[:active_record_failed_schema_loads]
+          failed_models = Thread.current[:active_record_failed_schema_loads] ||= []
+
           @load_schema_monitor.synchronize do
             if table = context.loaded_mapped_table
               table
@@ -665,12 +668,21 @@ module ActiveRecord
                 @loaded_mapped_table = table if context.equal?(current_schema_context)
                 table
               rescue
-                reload_schema_from_cache if context.equal?(current_schema_context)
+                if context.equal?(current_schema_context)
+                  reload_schema_from_cache(false)
+                  failed_models << self
+                end
                 raise
               ensure
                 @schema_loading_tables.delete(context)
               end
             end
+          end
+        ensure
+          if outermost
+            Thread.current[:active_record_failed_schema_loads] = nil
+            # Subclasses wait for their parent's monitor, so reset them without holding any.
+            failed_models.flat_map(&:subclasses).each { |model| model.send(:reload_schema_from_cache) }
           end
         end
       end

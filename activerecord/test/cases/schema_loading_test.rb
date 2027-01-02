@@ -175,6 +175,75 @@ class SchemaLoadingTest < ActiveRecord::TestCase
     assert_includes klass.column_names, "id"
   end
 
+  def test_failed_schema_load_resets_a_subclass_it_loaded
+    parent = define_model
+    child = Class.new(parent)
+    parent.define_singleton_method(:load_schema!) do
+      super()
+      if equal?(parent)
+        child.column_names
+        raise "schema hook failed"
+      end
+    end
+
+    assert_raises(RuntimeError) { parent.column_names }
+    assert_nil child.current_schema_context
+  end
+
+  def test_failed_schema_load_resets_a_subclass_after_another_fiber_loads
+    parent = define_model
+    child = Class.new(parent)
+    parent.define_singleton_method(:load_schema!) do
+      super()
+      if equal?(parent)
+        child.column_names
+        Fiber.yield
+        raise "schema hook failed"
+      end
+    end
+    other = define_model
+    other.define_singleton_method(:load_schema!) { super(); Fiber.yield }
+
+    other_load = Fiber.new { other.column_names }
+    parent_load = Fiber.new { assert_raises(RuntimeError) { parent.column_names } }
+    2.times { [other_load, parent_load].each(&:resume) }
+
+    assert_nil child.current_schema_context
+  end
+
+  def test_failed_schema_loads_do_not_deadlock_with_subclass_loads
+    parent = define_model do |model|
+      model.table_name = "topics"
+      model.primary_key = "id"
+    end
+    children = [Class.new(parent), Class.new(parent)]
+    parent.schema_cache.add("topics")
+
+    both_loading = Concurrent::CountDownLatch.new(2)
+    children.each do |child|
+      child.define_singleton_method(:schema_cache) do
+        both_loading.count_down
+        both_loading.wait(10)
+        super()
+      end
+    end
+
+    failures = 0
+    parent.define_singleton_method(:type_for_column) do |column|
+      raise "schema load failed" if equal?(parent) && (failures += 1) <= 2
+      super(column)
+    end
+
+    loads = children.map do |child|
+      Thread.new { assert_raises(RuntimeError) { child.column_names } }
+    end
+
+    assert loads.all? { |load| load.join(10) }, "the schema loads never finished"
+    children.each { |child| assert_includes child.column_names, "title" }
+  ensure
+    loads&.each(&:kill)
+  end
+
   private
     def define_model
       Class.new(ActiveRecord::Base) do
