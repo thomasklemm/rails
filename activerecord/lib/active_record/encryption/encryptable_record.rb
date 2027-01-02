@@ -121,10 +121,22 @@ module ActiveRecord
           )
         end
 
+        def encrypted_column_size_validators # :nodoc:
+          context, validators = @encrypted_column_size_validators
+          return validators if context && context.equal?(current_schema_context)
+
+          encrypted_attributes.filter_map { |name| validate_column_size(name) }
+        end
+
         protected
           def reload_schema_from_cache(*)
             @deterministic_encrypted_attributes = nil
             super
+          end
+
+          def add_column_size_callback # :nodoc:
+            set_callback :validate, :validate_encrypted_column_sizes
+            subclasses.each { |subclass| subclass.add_column_size_callback }
           end
 
         private
@@ -210,14 +222,18 @@ module ActiveRecord
           end
 
           def add_length_validation_for_encrypted_columns
-            encrypted_attributes&.each do |attribute_name|
-              validate_column_size attribute_name
-            end
+            return unless encrypted_attributes
+
+            validators = encrypted_attributes.index_with { |attribute_name| Array(validate_column_size(attribute_name)) }
+            self._validators = _validators.merge(validators) { |_, existing, current| existing.grep_v(ColumnSizeValidator) + current }
+            @encrypted_column_size_validators = ActiveSupport::Ractors.make_shareable([current_schema_context, validators.values.flatten])
+
+            add_column_size_callback
           end
 
           def validate_column_size(attribute_name)
             if limit = columns_hash[attribute_name.to_s]&.limit
-              validates_length_of attribute_name, maximum: limit
+              ColumnSizeValidator.new(attributes: attribute_name, maximum: limit)
             end
           end
       end
@@ -303,6 +319,10 @@ module ActiveRecord
             new_value = type.deserialize(encrypted_value)
             [attribute_name, new_value]
           end
+        end
+
+        def validate_encrypted_column_sizes
+          self.class.encrypted_column_size_validators.each { |validator| validator.validate(self) }
         end
 
         def cant_modify_encrypted_attributes_when_frozen

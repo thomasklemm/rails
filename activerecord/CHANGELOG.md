@@ -1,3 +1,30 @@
+*   Validate the size of encrypted columns with the current limit of the model's
+    own table, and only once.
+
+    The previous limit still applied after the schema was loaded again, and
+    subclasses also inherited the limit of their parent's table. So a migration
+    that widens a column couldn't save longer values, and subclasses reported the
+    same error several times.
+
+    ```ruby
+    class User < ActiveRecord::Base
+      encrypts :phone
+    end
+
+    user = User.create!(phone: "1")
+    change_column :users, :phone, :string, limit: 510 # was 255
+    User.reset_column_information
+
+    # Before
+    user.update!(phone: "1" * 300)
+    # => Validation failed: Phone is too long (maximum is 255 characters)
+
+    # After
+    user.update!(phone: "1" * 300) # => true
+    ```
+
+    *Thomas Klemm*
+
 *   Bump the minimum version of the `pg` gem to 1.3.
 
     Earlier versions cannot be used with Ruby 3.3, the oldest Ruby version

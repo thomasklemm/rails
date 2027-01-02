@@ -580,6 +580,123 @@ class ActiveRecord::Encryption::EncryptableRecordTest < ActiveRecord::Encryption
     end
   end
 
+  test "validate column sizes once in subclasses" do
+    parent = topic_class
+    child = Class.new(parent)
+
+    [child, parent].each do |model|
+      assert_equal [250], title_length_errors(model)
+      assert_equal [[:length, { maximum: 250 }]], model.validators_on(:title).map { |validator| [validator.kind, validator.options] }
+    end
+  end
+
+  test "validate column sizes with the limit of the subclass's own table" do
+    parent = topic_class("events")
+    child = Class.new(parent) { self.table_name = "topics" }
+
+    assert_equal [5], title_length_errors(parent)
+    assert_equal [250], title_length_errors(child)
+    assert_predicate child.new(title: "a" * 250), :valid?
+  end
+
+  test "validate column sizes with the current limit when the schema is loaded again" do
+    model = topic_class("events")
+    assert_equal [5], title_length_errors(model)
+
+    model.table_name = "topics"
+
+    assert_equal [250], title_length_errors(model)
+    assert_equal [250], model.validators_on(:title).map { |validator| validator.options[:maximum] }
+    assert_predicate model.new(title: "a" * 250), :valid?
+  end
+
+  test "validate column sizes while another thread loads the schema again" do
+    model = topic_class
+    model.validate { Thread.new { self.class.tap(&:reset_column_information).load_schema }.join }
+
+    assert_equal [250], title_length_errors(model)
+  end
+
+  test "validate column sizes when another thread changes the table while the schema is loading" do
+    model = topic_class("events")
+    thread = nil
+    model.define_singleton_method(:load_schema!) do
+      thread = Thread.new { self.table_name = "topics" }
+      Thread.pass until thread.stop?
+      super()
+    end
+    model.load_schema
+    thread.join
+
+    assert_equal [250], title_length_errors(model)
+  end
+
+  test "validate column sizes of records built before the schema is loaded again" do
+    model = topic_class("events")
+    topic = model.new(title: "a" * 250)
+
+    model.table_name = "topics"
+
+    assert topic.valid?
+  end
+
+  test "validate the sizes of several columns and the lengths declared in the model" do
+    model = Class.new(ActiveRecord::Base) do
+      self.table_name = "admin_users"
+      def self.name = "Admin::User"
+      encrypts :parent, :spouse
+      validates :parent, length: { maximum: 10 }
+    end
+    2.times { model.tap(&:reset_column_information).load_schema }
+
+    user = model.new(parent: "a" * 1025, spouse: "a" * 1025)
+    user.validate
+
+    assert_equal [10, 1024], user.errors.details[:parent].map { |error| error[:count] }
+    assert_equal [10, 1024], model.validators_on(:parent).map { |validator| validator.options[:maximum] }
+    assert_equal [{ error: :too_long, count: 1024 }], user.errors.details[:spouse]
+  end
+
+  test "validate column sizes in models with their own validate class method" do
+    model = topic_class
+    def model.validate(title, author_name) = raise
+
+    assert_equal [250], title_length_errors(model)
+  end
+
+  test "validate column sizes of a copied class when the original changes its table" do
+    model = topic_class
+    model.load_schema
+    copy = model.dup
+
+    model.table_name = "events"
+    model.load_schema
+
+    assert_equal [250], title_length_errors(copy)
+  end
+
+  test "clearing the validators of a class keeps validating the column sizes of its subclasses" do
+    parent = topic_class.tap(&:load_schema)
+    child = Class.new(parent).tap(&:load_schema)
+
+    parent.clear_validators!
+
+    assert_empty title_length_errors(parent)
+    assert_equal [250], title_length_errors(child)
+  end
+
+  test "clearing the validators of a reloaded class keeps validating existing records of its subclasses" do
+    parent = topic_class
+    topic = Class.new(parent).new(title: "a" * 251)
+
+    parent.reset_column_information
+    parent.load_schema
+    parent.clear_validators!
+
+    topic.validate
+    assert_equal [{ error: :too_long, count: 250 }], topic.errors.details[:title]
+  end
+
   test "track previous changes properly for encrypted attributes" do
     ActiveRecord::Encryption.config.support_unencrypted_data = true
 
@@ -1125,6 +1242,18 @@ class ActiveRecord::Encryption::EncryptableRecordTest < ActiveRecord::Encryption
   end
 
   private
+    def topic_class(table_name = "topics")
+      Class.new(ActiveRecord::Base) do
+        self.table_name = table_name
+        def self.name = "Topic"
+        encrypts :title
+      end
+    end
+
+    def title_length_errors(model)
+      model.new(title: "a" * 251).tap(&:validate).errors.details[:title].map { |error| error[:count] }
+    end
+
     def build_derived_key_provider_with(hash_digest_class)
       ActiveRecord::Encryption.with_encryption_context(key_generator: ActiveRecord::Encryption::KeyGenerator.new(hash_digest_class: hash_digest_class)) do
         ActiveRecord::Encryption::DerivedSecretKeyProvider.new(ActiveRecord::Encryption.config.primary_key)

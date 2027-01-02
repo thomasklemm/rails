@@ -10,6 +10,7 @@ module ActiveRecord
     eager_autoload do
       autoload :AutoFilteredParameters
       autoload :Cipher
+      autoload :ColumnSizeValidator
       autoload :Config
       autoload :Configurable
       autoload :Context
